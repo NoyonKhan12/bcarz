@@ -1,0 +1,21 @@
+# Local Development Dockerfile for Customer Web (Next.js)
+FROM node:18-alpine
+
+WORKDIR /app
+
+# Install dependencies
+RUN apk add --no-cache bash curl
+
+# Copy package files
+COPY package*.json ./
+
+# Install dependencies
+RUN npm install
+
+# Copy source code
+COPY . .
+
+EXPOSE 3000
+
+# Development mode with hot reload
+CMD ["npm", "run", "dev"]

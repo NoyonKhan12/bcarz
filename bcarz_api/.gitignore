@@ -1,0 +1,42 @@
+# Environment
+.env
+.env.local
+.env.dev
+.env.prod
+.env.*.local
+
+# Node
+node_modules/
+npm-debug.log*
+yarn-error.log*
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+
+# NestJS Build
+dist/
+build/
+
+# Prisma
+prisma/node_modules/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Testing
+coverage/
+.nyc_output/
+
+# Misc
+.env.example
+tmp/
+temp/

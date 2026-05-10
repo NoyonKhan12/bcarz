@@ -1,0 +1,125 @@
+# ============================================
+# Git & Version Control
+# ============================================
+.git
+.gitignore
+.gitattributes
+.github
+
+# ============================================
+# Environment Variables
+# ============================================
+.env
+.env.*
+.env.local
+.env.dev
+.env.prod
+
+# ============================================
+# Documentation & Markdown
+# ============================================
+README.md
+*.md
+SETUP_CHECKLIST.md
+PROJECT_SUMMARY.md
+API_ENDPOINTS.md
+START_API.md
+RUN_API.sh
+QUICK_START.sh
+
+# ============================================
+# IDE & Editor
+# ============================================
+.vscode
+.idea
+.DS_Store
+*.swp
+*.swo
+*~
+*.sublime-project
+*.sublime-workspace
+.iml
+
+# ============================================
+# Node.js / Package Management
+# ============================================
+node_modules
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+
+# ============================================
+# Build & Distribution (prevent cache)
+# ============================================
+.next
+.nuxt
+dist
+build
+coverage
+.nyc_output
+.cache
+.parcel-cache
+
+# ============================================
+# Testing
+# ============================================
+.pytest_cache
+tests/
+__pycache__
+
+# ============================================
+# Logs
+# ============================================
+*.log
+logs
+
+# ============================================
+# Docker & Container Related Files
+# ============================================
+.docker
+.dockerignore
+Dockerfile.local
+Dockerfile.dev.local
+docker/
+docker-compose.yml
+docker-compose.*.yml
+docker-compose.override.yml
+
+# ============================================
+# Development Scripts
+# ============================================
+scripts/
+Makefile
+
+# ============================================
+# Nginx Configuration (usually managed separately)
+# ============================================
+nginx/
+
+# ============================================
+# Flutter Build
+# ============================================
+.dart_tool
+.flutter-plugins
+.flutter-plugins-dependencies
+pubspec.lock
+
+# ============================================
+# OS Specific
+# ============================================
+Thumbs.db
+ehthumbs.db
+$RECYCLE.BIN
+.Spotlight-V100
+._*
+
+# ============================================
+# Misc
+# ============================================
+.DS_Store?
+.git
+.editorconfig
+.env.example

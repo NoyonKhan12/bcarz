@@ -1,0 +1,448 @@
+// prisma/schema.prisma
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-arm64-openssl-1.1.x"]
+}
+
+// Enums
+enum UserRole {
+  CUSTOMER
+  DRIVER
+  ADMIN
+  OPERATOR
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+  BANNED
+}
+
+enum RideStatus {
+  PENDING
+  OFFERED
+  ACCEPTED
+  STARTED
+  COMPLETED
+  CANCELLED
+}
+
+enum RideOfferStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  EXPIRED
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+enum VehicleStatus {
+  ACTIVE
+  INACTIVE
+  MAINTENANCE
+  RETIRED
+}
+
+enum DocumentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+enum TransactionType {
+  RIDE_FARE
+  CANCELLATION_CHARGE
+  REFUND
+  WITHDRAWAL
+  ADMIN_CHARGE
+}
+
+enum TransactionStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+// Core User Models
+model User {
+  id                String            @id @default(cuid())
+  email             String            @unique
+  phone             String            @unique
+  firstName         String
+  lastName          String
+  password          String
+  profileImage      String?
+  role              UserRole          @default(CUSTOMER)
+  status            UserStatus        @default(ACTIVE)
+  emailVerified     Boolean           @default(false)
+  phoneVerified     Boolean           @default(false)
+  verificationToken String?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  // Relationships
+  customer          Customer?
+  driver            Driver?
+  admin             Admin?
+  wallet             Wallet?
+  walletTransactions WalletTransaction[]
+  notifications     Notification[]
+
+  @@index([email])
+  @@index([phone])
+  @@index([role])
+  @@index([status])
+}
+
+model Customer {
+  id                String            @id @default(cuid())
+  userId            String            @unique
+  averageRating     Float             @default(0)
+  totalRides        Int               @default(0)
+  totalSpent        Float             @default(0)
+  emergencyContact  String?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  // Relationships
+  user              User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  addresses         Address[]
+  rideRequests      RideRequest[]
+  ratings           Rating[]
+
+  @@index([userId])
+}
+
+model Driver {
+  id                String            @id @default(cuid())
+  userId            String            @unique
+  licenseNumber     String            @unique
+  licenseExpiry     DateTime
+  licenseDocId      String?
+  insuranceNumber   String            @unique
+  insuranceExpiry   DateTime
+  insuranceDocId    String?
+  averageRating     Float             @default(0)
+  totalRides        Int               @default(0)
+  totalEarnings     Float             @default(0)
+  dueAmount         Float             @default(0)
+  lastPaymentDate   DateTime?
+  isVerified        Boolean           @default(false)
+  bankAccountId     String?
+  backgroundCheckId String?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  // Relationships
+  user              User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vehicle           Vehicle?
+  rideOffers        RideOffer[]
+  rides             Ride[]
+  documents         Document[]
+  ratings           Rating[]
+  schedules         Schedule[]
+
+  @@index([userId])
+  @@index([isVerified])
+}
+
+model Admin {
+  id                String            @id @default(cuid())
+  userId            String            @unique
+  role              String            @default("ADMIN")
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  // Relationships
+  user              User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// Vehicle Related Models
+model Vehicle {
+  id                String            @id @default(cuid())
+  driverId          String            @unique
+  registrationNumber String           @unique
+  make              String
+  model             String
+  year              Int
+  color             String
+  licensePlate      String            @unique
+  vin               String            @unique
+  seatCapacity      Int               @default(4)
+  insuranceExpiry   DateTime
+  registrationExpiry DateTime
+  status            VehicleStatus     @default(ACTIVE)
+  mileage           Float             @default(0)
+  documents         Document[]
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  // Relationships
+  driver            Driver            @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  rides             Ride[]
+
+  @@index([driverId])
+  @@index([status])
+}
+
+model Document {
+  id                String            @id @default(cuid())
+  driverId          String
+  vehicleId         String?
+  type              String
+  url               String
+  expiryDate        DateTime?
+  status            DocumentStatus    @default(PENDING)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  // Relationships
+  driver            Driver            @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  vehicle           Vehicle?          @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+
+  @@index([driverId])
+  @@index([vehicleId])
+  @@index([status])
+}
+
+// Location Related Models
+model Address {
+  id                String            @id @default(cuid())
+  customerId        String
+  label             String
+  address           String
+  latitude          Float
+  longitude         Float
+  city              String
+  state             String
+  postalCode        String
+  country           String
+  isPrimary         Boolean           @default(false)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  // Relationships
+  customer          Customer          @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+}
+
+// Ride Related Models
+model RideRequest {
+  id                String            @id @default(cuid())
+  customerId        String
+  pickupLocation    String
+  pickupLatitude    Float
+  pickupLongitude   Float
+  dropoffLocation   String
+  dropoffLatitude   Float
+  dropoffLongitude  Float
+  estimatedDistance Float
+  estimatedTime     Int
+  estimatedFare     Float
+  vehicleType       String
+  scheduledTime     DateTime
+  status            RideStatus        @default(PENDING)
+  notes             String?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  expiresAt         DateTime
+
+  // Relationships
+  customer          Customer          @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  offers            RideOffer[]
+  ride              Ride?
+
+  @@index([customerId])
+  @@index([status])
+  @@index([scheduledTime])
+  @@index([expiresAt])
+}
+
+model RideOffer {
+  id                String            @id @default(cuid())
+  rideRequestId     String
+  driverId          String
+  proposedFare      Float
+  estimatedTime     Int
+  status            RideOfferStatus   @default(PENDING)
+  expiresAt         DateTime
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  // Relationships
+  rideRequest       RideRequest       @relation(fields: [rideRequestId], references: [id], onDelete: Cascade)
+  driver            Driver            @relation(fields: [driverId], references: [id], onDelete: Cascade)
+  ride              Ride?
+
+  @@index([rideRequestId])
+  @@index([driverId])
+  @@index([status])
+  @@index([expiresAt])
+}
+
+model Ride {
+  id                String            @id @default(cuid())
+  rideRequestId     String            @unique
+  rideOfferId       String            @unique
+  vehicleId         String
+  driverId          String
+  customerId        String
+  pickupLocation    String
+  pickupLatitude    Float
+  pickupLongitude   Float
+  dropoffLocation   String
+  dropoffLatitude   Float
+  dropoffLongitude  Float
+  status            RideStatus        @default(ACCEPTED)
+  agreedFare        Float
+  actualDistance    Float?
+  actualTime        Int?
+  finalFare         Float?
+  startTime         DateTime?
+  endTime           DateTime?
+  rating            Rating?
+  payment           Payment?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  // Relationships
+  rideRequest       RideRequest       @relation(fields: [rideRequestId], references: [id], onDelete: Cascade)
+  rideOffer         RideOffer         @relation(fields: [rideOfferId], references: [id], onDelete: Cascade)
+  vehicle           Vehicle           @relation(fields: [vehicleId], references: [id])
+  driver            Driver            @relation(fields: [driverId], references: [id])
+
+  @@index([rideRequestId])
+  @@index([rideOfferId])
+  @@index([vehicleId])
+  @@index([driverId])
+  @@index([status])
+}
+
+// Schedule Model for Driver Availability
+model Schedule {
+  id                String            @id @default(cuid())
+  driverId          String
+  date              DateTime
+  startTime         String
+  endTime           String
+  isAvailable       Boolean           @default(true)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  // Relationships
+  driver            Driver            @relation(fields: [driverId], references: [id], onDelete: Cascade)
+
+  @@index([driverId])
+  @@index([date])
+}
+
+// Rating and Review Model
+model Rating {
+  id                String            @id @default(cuid())
+  rideId            String            @unique
+  customerId        String
+  driverId          String
+  score             Int
+  comment           String?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  // Relationships
+  ride              Ride              @relation(fields: [rideId], references: [id], onDelete: Cascade)
+  customer          Customer          @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  driver            Driver            @relation(fields: [driverId], references: [id], onDelete: Cascade)
+
+  @@index([rideId])
+  @@index([customerId])
+  @@index([driverId])
+}
+
+// Payment Related Models
+model Payment {
+  id                String            @id @default(cuid())
+  rideId            String            @unique
+  amount            Float
+  paymentMethod     String
+  transactionId     String?
+  status            PaymentStatus     @default(PENDING)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  // Relationships
+  ride              Ride              @relation(fields: [rideId], references: [id], onDelete: Cascade)
+
+  @@index([rideId])
+  @@index([status])
+}
+
+model Wallet {
+  id                String            @id @default(cuid())
+  userId            String            @unique
+  balance           Float             @default(0)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  // Relationships
+  user              User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions      WalletTransaction[]
+
+  @@index([userId])
+}
+
+model WalletTransaction {
+  id                String            @id @default(cuid())
+  walletId          String
+  userId            String
+  type              TransactionType
+  amount            Float
+  status            TransactionStatus @default(PENDING)
+  description       String?
+  reference         String?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  // Relationships
+  wallet            Wallet            @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  user              User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([walletId])
+  @@index([userId])
+  @@index([type])
+  @@index([status])
+}
+
+// Notification Model
+model Notification {
+  id                String            @id @default(cuid())
+  userId            String
+  type              String
+  title             String
+  message           String
+  data              String?
+  isRead            Boolean           @default(false)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  // Relationships
+  user              User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([isRead])
+}

@@ -1,0 +1,32 @@
+# Development Environment Dockerfile for API
+FROM node:18-bullseye-slim
+
+WORKDIR /app
+
+ARG NODE_ENV=development
+
+# Install dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ bash curl && rm -rf /var/lib/apt/lists/*
+
+# Copy package files
+COPY package*.json ./
+
+# Install dependencies
+RUN npm ci
+
+# Copy source code
+COPY . .
+
+# Generate Prisma Client
+RUN npx prisma generate
+
+# Build the application
+RUN npm run build
+
+EXPOSE 3000
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
+  CMD curl -f http://localhost:3000/health || exit 1
+
+CMD ["npm", "run", "start:dev"]

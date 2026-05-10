@@ -1,0 +1,149 @@
+version: '3.8'
+
+services:
+  # MySQL Database - Dev
+  mysql-dev:
+    image: mysql:8.0
+    container_name: bcarz-mysql-dev
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root_dev_password}
+      MYSQL_USER: bcarz_user_dev
+      MYSQL_PASSWORD: bcarz_dev_password_123
+      MYSQL_DATABASE: bcarz_development
+    restart: unless-stopped
+    volumes:
+      - mysql-dev-data:/var/lib/mysql
+      - ./scripts/mysql-init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - bcarz-dev-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      timeout: 20s
+      retries: 10
+
+  # Kafka - Dev
+  zookeeper-dev:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: bcarz-zookeeper-dev
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+    restart: unless-stopped
+    networks:
+      - bcarz-dev-network
+
+  kafka-dev:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: bcarz-kafka-dev
+    depends_on:
+      - zookeeper-dev
+    restart: unless-stopped
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper-dev:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-dev:29092,PLAINTEXT_HOST://kafka-dev:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+    ports:
+      - "9093:9092"  # Different port than local to avoid conflicts
+    networks:
+      - bcarz-dev-network
+
+  # Redis - Dev
+  redis-dev:
+    image: redis:7-alpine
+    container_name: bcarz-redis-dev
+    command: redis-server --appendonly yes --requirepass redis_dev_password
+    restart: unless-stopped
+    volumes:
+      - redis-dev-data:/data
+    networks:
+      - bcarz-dev-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "--raw", "incr", "ping"]
+      timeout: 10s
+      retries: 5
+
+  # API Service - Dev
+  api-dev:
+    build:
+      context: ./bcarz_api
+      dockerfile: Dockerfile.dev
+      args:
+        NODE_ENV: development
+    container_name: bcarz-api-dev
+    restart: unless-stopped
+    depends_on:
+      mysql-dev:
+        condition: service_healthy
+      kafka-dev:
+        condition: service_started
+      redis-dev:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      DB_HOST: mysql-dev
+      DB_PORT: 3306
+      DB_USER: bcarz_user_dev
+      DB_PASSWORD: bcarz_dev_password_123
+      DB_NAME: bcarz_development
+      KAFKA_BROKER: kafka-dev:29092
+      REDIS_HOST: redis-dev
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: redis_dev_password
+      JWT_SECRET: bcarz_dev_jwt_secret_key_change_this
+      LOG_LEVEL: info
+    ports:
+      - "3000:3000"
+    networks:
+      - bcarz-dev-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+
+  # Customer Web - Dev
+  customer-web-dev:
+    build:
+      context: ./bcarz_customer_web
+      dockerfile: Dockerfile.dev
+      args:
+        NEXT_PUBLIC_API_URL: http://api-dev:3000
+    container_name: bcarz-customer-web-dev
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_URL: http://api-dev:3000
+      NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY}
+    ports:
+      - "3001:3000"
+    depends_on:
+      - api-dev
+    networks:
+      - bcarz-dev-network
+
+  # Admin Web - Dev
+  admin-web-dev:
+    build:
+      context: ./bcarz_admin_web
+      dockerfile: Dockerfile.dev
+      args:
+        NEXT_PUBLIC_API_URL: http://api-dev:3000
+    container_name: bcarz-admin-web-dev
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_URL: http://api-dev:3000
+    ports:
+      - "3002:3000"
+    depends_on:
+      - api-dev
+    networks:
+      - bcarz-dev-network
+
+volumes:
+  mysql-dev-data:
+  redis-dev-data:
+
+networks:
+  bcarz-dev-network:
+    driver: bridge

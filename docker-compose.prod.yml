@@ -1,0 +1,198 @@
+version: '3.8'
+
+services:
+  # MySQL Database - Prod (High Availability)
+  mysql-prod:
+    image: mysql:8.0
+    container_name: bcarz-mysql-prod
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD_PROD}
+      MYSQL_USER: bcarz_prod_user
+      MYSQL_PASSWORD: ${DB_PASSWORD_PROD}
+      MYSQL_DATABASE: bcarz_production
+    restart: always
+    volumes:
+      - mysql-prod-data:/var/lib/mysql
+      - mysql-prod-config:/etc/mysql/conf.d
+      - ./scripts/mysql-init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - bcarz-prod-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      timeout: 20s
+      retries: 10
+      interval: 30s
+    ulimits:
+      nofile: 65536
+
+  # Kafka - Prod (Cluster Ready)
+  zookeeper-prod:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: bcarz-zookeeper-prod
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    restart: always
+    networks:
+      - bcarz-prod-network
+    volumes:
+      - zookeeper-prod-data:/var/lib/zookeeper/data
+
+  kafka-prod:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: bcarz-kafka-prod
+    depends_on:
+      - zookeeper-prod
+    restart: always
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper-prod:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-prod:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_LOG_RETENTION_HOURS: 168
+      KAFKA_LOG_SEGMENT_BYTES: 1073741824
+    networks:
+      - bcarz-prod-network
+    volumes:
+      - kafka-prod-data:/var/lib/kafka/data
+
+  # Redis - Prod (Persistence enabled)
+  redis-prod:
+    image: redis:7-alpine
+    container_name: bcarz-redis-prod
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD_PROD} --maxmemory 1gb --maxmemory-policy allkeys-lru
+    restart: always
+    volumes:
+      - redis-prod-data:/data
+    networks:
+      - bcarz-prod-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "--raw", "incr", "ping"]
+      timeout: 10s
+      retries: 5
+      interval: 30s
+
+  # API Service - Prod
+  api-prod:
+    build:
+      context: ./bcarz_api
+      dockerfile: Dockerfile.prod
+    container_name: bcarz-api-prod
+    restart: always
+    depends_on:
+      mysql-prod:
+        condition: service_healthy
+      kafka-prod:
+        condition: service_started
+      redis-prod:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      DB_HOST: mysql-prod
+      DB_PORT: 3306
+      DB_USER: bcarz_prod_user
+      DB_PASSWORD: ${DB_PASSWORD_PROD}
+      DB_NAME: bcarz_production
+      KAFKA_BROKER: kafka-prod:29092
+      REDIS_HOST: redis-prod
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD_PROD}
+      JWT_SECRET: ${JWT_SECRET_PROD}
+      GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY_PROD}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID_PROD}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY_PROD}
+      AWS_REGION: ap-southeast-1
+      LOG_LEVEL: warn
+    expose:
+      - "3000"
+    networks:
+      - bcarz-prod-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+      interval: 60s
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+
+  # Customer Web - Prod
+  customer-web-prod:
+    build:
+      context: ./bcarz_customer_web
+      dockerfile: Dockerfile.prod
+    container_name: bcarz-customer-web-prod
+    restart: always
+    environment:
+      NEXT_PUBLIC_API_URL: https://api.bcarz.com
+      NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY_PROD}
+    expose:
+      - "3000"
+    networks:
+      - bcarz-prod-network
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+
+  # Admin Web - Prod
+  admin-web-prod:
+    build:
+      context: ./bcarz_admin_web
+      dockerfile: Dockerfile.prod
+    container_name: bcarz-admin-web-prod
+    restart: always
+    environment:
+      NEXT_PUBLIC_API_URL: https://api.bcarz.com
+    expose:
+      - "3000"
+    networks:
+      - bcarz-prod-network
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+
+  # Nginx Reverse Proxy
+  nginx-prod:
+    image: nginx:alpine
+    container_name: bcarz-nginx-prod
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/ssl:/etc/nginx/ssl:ro
+    depends_on:
+      - api-prod
+      - customer-web-prod
+      - admin-web-prod
+    networks:
+      - bcarz-prod-network
+
+volumes:
+  mysql-prod-data:
+    driver: local
+  mysql-prod-config:
+  redis-prod-data:
+    driver: local
+  kafka-prod-data:
+    driver: local
+  zookeeper-prod-data:
+    driver: local
+
+networks:
+  bcarz-prod-network:
+    driver: bridge
