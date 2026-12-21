@@ -17,25 +17,6 @@ export class Payments {
   constructor(private readonly pool: Pool, private readonly gateway?: PaymentGateway) {}
 
   get enabled() { return !!this.gateway; }
-  private timer?: ReturnType<typeof setInterval>;
-  private working?: Promise<void>;
-
-  onModuleInit() {
-    if (!this.enabled) return;
-    this.timer = setInterval(() => {
-      if (this.working) return;
-      this.working = this.reconcileBatch()
-        .then(() => this.processRefundBatch())
-        .catch(() => console.error('Payment reconciliation could not claim work'))
-        .finally(() => { this.working = undefined; });
-    }, 5000);
-    this.timer.unref();
-  }
-
-  async onModuleDestroy() {
-    if (this.timer) clearInterval(this.timer);
-    await this.working;
-  }
 
   async open(bookingId: string, customer: Customer, requestedEmail: unknown): Promise<HostedPaymentSession> {
     const gateway = this.gateway;
