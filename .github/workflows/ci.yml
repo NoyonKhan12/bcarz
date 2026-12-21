@@ -51,7 +51,8 @@ jobs:
                    infra/migrations/011_metrics.sql infra/migrations/012_customer_sign_in.sql \
                    infra/migrations/014_resource_display.sql infra/migrations/015_staff_mfa.sql \
                    infra/migrations/016_request_throttles.sql infra/migrations/017_fleet_profiles.sql \
-                   infra/migrations/018_idempotency.sql infra/migrations/019_booking_changes.sql; do
+                   infra/migrations/018_idempotency.sql infra/migrations/019_booking_changes.sql \
+                   infra/migrations/020_dispatch.sql; do
             PGPASSWORD=local-bcarz psql -h localhost -p 55432 -U bcarz -d bcarz -v ON_ERROR_STOP=1 -f "$f"
           done
 

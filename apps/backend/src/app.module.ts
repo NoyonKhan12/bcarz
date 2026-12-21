@@ -4,6 +4,7 @@ import { DatabaseModule } from './database.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { CheckoutController } from './checkout.js';
 import { retiredBookingVehicleClass, splitFare } from './domain.js';
+import { DispatchModule } from './dispatch/dispatch.module.js';
 import { IdentityModule } from './identity/identity.module.js';
 import { JobScheduler } from './jobs.js';
 import { OpsConsoleController } from './ops.js';
@@ -59,7 +60,7 @@ class AvailabilityController {
 }
 
 @Module({
-  imports: [DatabaseModule, IdentityModule, CatalogModule],
+  imports: [DatabaseModule, IdentityModule, CatalogModule, DispatchModule],
   controllers: [AvailabilityController, CheckoutController, OpsConsoleController],
   providers: [JobScheduler],
 })

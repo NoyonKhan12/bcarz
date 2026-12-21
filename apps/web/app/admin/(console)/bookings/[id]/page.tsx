@@ -22,6 +22,15 @@ type Booking = {
   demoPayment: { amount_paisa: string; createdAt: string; refunded_paisa: string | null; refundedAt: string | null } | null;
 };
 
+type Assignment = {
+  id: string; resourceId: string; state: string; offeredAt: string; respondedAt: string | null;
+  driverName: string | null; driverPhone: string | null;
+};
+type TripEvent = {
+  id: string; eventType: string; occurredAt: string; odometer: number | null; severity: string | null;
+  notes: string | null; driverName: string | null;
+};
+
 const uuidPattern = /^[a-f0-9-]{36}$/i;
 
 export default async function BookingDetail({ params }: { params: Promise<{ id: string }> }) {
@@ -29,6 +38,8 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
   if (!uuidPattern.test(id)) notFound();
   const booking = await consoleGet<Booking>('bookings/' + id).catch(() => null);
   if (!booking) notFound();
+  const assignments = await consoleGet<Assignment[]>(`bookings/${id}/assignments`).catch(() => []);
+  const tripEvents = await consoleGet<TripEvent[]>(`bookings/${id}/trip-events`).catch(() => []);
 
   const stop = (label: string, location: Location) => <div className="detail-card">
     <h3>{label}</h3>
@@ -127,6 +138,41 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
           <td>{dhaka(booking.demoPayment.refundedAt)}</td>
         </tr></tbody>
       </table></div>}
+    </>}
+
+    <h2>Dispatch</h2>
+    {assignments.length === 0 ? <p className="console-note">No driver has been offered this booking yet.</p> :
+      <div className="data-card"><table className="data-table">
+        <thead><tr><th>Driver</th><th>State</th><th>Offered (Dhaka)</th><th>Responded (Dhaka)</th></tr></thead>
+        <tbody>
+          {assignments.map(row => <tr key={row.id}>
+            <td>{row.driverName ?? <span className="muted mono">{shortId(row.resourceId)}…</span>}
+              {row.driverPhone && <><br /><span className="muted mono">{row.driverPhone}</span></>}</td>
+            <td><span className={statusClass(row.state)}>{row.state}</span></td>
+            <td>{dhaka(row.offeredAt)}</td>
+            <td>{row.respondedAt ? dhaka(row.respondedAt) : '—'}</td>
+          </tr>)}
+        </tbody>
+      </table></div>}
+    <div className="console-page-actions">
+      <ActionButton path={`ops/bookings/${booking.id}/assignments`} label="Assign / reassign driver" busyLabel="Assigning…"
+        confirm="Release the current driver reservation (if any) and auto-pick an available replacement for this booking's window?" />
+    </div>
+
+    {tripEvents.length > 0 && <>
+      <h2>Trip events</h2>
+      <div className="data-card"><table className="data-table">
+        <thead><tr><th>Event</th><th>Driver</th><th>Occurred (Dhaka)</th><th>Odometer</th><th>Notes</th></tr></thead>
+        <tbody>
+          {tripEvents.map(row => <tr key={row.id}>
+            <td>{row.eventType}{row.severity && ` (${row.severity})`}</td>
+            <td>{row.driverName ?? '—'}</td>
+            <td>{dhaka(row.occurredAt)}</td>
+            <td className="num">{row.odometer ?? '—'}</td>
+            <td>{row.notes ?? '—'}</td>
+          </tr>)}
+        </tbody>
+      </table></div>
     </>}
 
     <h2>Operations</h2>

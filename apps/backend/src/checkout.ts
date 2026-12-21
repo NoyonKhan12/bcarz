@@ -400,11 +400,14 @@ export class CheckoutController {
     const { rows } = await this.database.pool.query<{
       kind: 'driver' | 'vehicle'; vehicle_class: string | null;
       driver_name: string | null; driver_name_bn: string | null; driver_phone: string | null;
-      vehicle_model: string | null; vehicle_plate: string | null;
+      vehicle_model: string | null; vehicle_plate: string | null; assignment_state: string | null;
     }>(`
       SELECT resource.kind, resource.vehicle_class,
         driver.name AS driver_name, driver.name_bn AS driver_name_bn, driver.phone AS driver_phone,
-        vehicle.model AS vehicle_model, vehicle.plate AS vehicle_plate
+        vehicle.model AS vehicle_model, vehicle.plate AS vehicle_plate,
+        (SELECT assignment.state FROM assignments assignment
+          WHERE assignment.booking_id = reservation.booking_id AND assignment.resource_id = resource.id
+          ORDER BY assignment.offered_at DESC LIMIT 1) AS assignment_state
       FROM resource_reservations reservation
       JOIN bookings booking ON booking.id = reservation.booking_id
       JOIN resources resource ON resource.kind = reservation.resource_type AND resource.id = reservation.resource_id
@@ -418,7 +421,7 @@ export class CheckoutController {
     const vehicle = rows.find(row => row.kind === 'vehicle');
     return {
       driver: driver && driver.driver_name
-        ? { name: driver.driver_name, name_bn: driver.driver_name_bn, phone: driver.driver_phone }
+        ? { name: driver.driver_name, name_bn: driver.driver_name_bn, phone: driver.driver_phone, status: driver.assignment_state }
         : null,
       vehicle: vehicle && (vehicle.vehicle_model || vehicle.vehicle_plate)
         ? { model: vehicle.vehicle_model, plate: vehicle.vehicle_plate, vehicle_class: vehicle.vehicle_class }

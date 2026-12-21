@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from 'pg';
+import { offerAssignment } from './dispatch/assignment.js';
 
 export async function expireHolds(client: Pool | PoolClient) {
   await client.query(`
@@ -64,6 +65,7 @@ export async function reserveQuote(pool: Pool, customerId: string, quoteId: stri
         INSERT INTO resource_reservations (resource_type, resource_id, booking_id, occupied_window)
         VALUES ($1, $2, $3, $4::tstzrange)
       `, [resource.kind, resource.id, rows[0].id, selected.occupied_window]);
+      if (resource.kind === 'driver') await offerAssignment(client, rows[0].id, resource.id);
     }
     await client.query('COMMIT');
     return rows[0];
