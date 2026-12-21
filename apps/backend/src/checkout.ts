@@ -74,6 +74,7 @@ export class CheckoutController {
     @Body() input: Input) {
     requireSameOrigin(origin);
     const customerId = await this.identity.customer(cookie);
+    if (!(await checkRateLimit(this.database.pool, 'inquiry', customerId, 10, 300))) throw new HttpException('INQUIRY_RATE_LIMIT', 429);
     const kind = input?.kind;
     const subject = typeof input?.subject === 'string' ? input.subject.trim() : '';
     const organization = typeof input?.organization === 'string' ? input.organization.trim() : '';
@@ -335,15 +336,23 @@ export class CheckoutController {
     @Body() input: Input) {
     requireSameOrigin(origin);
     const customer = await this.identity.customer(cookie);
+    if (!(await checkRateLimit(this.database.pool, 'booking', customer, 20, 300))) throw new HttpException('BOOKING_RATE_LIMIT', 429);
     if (typeof input?.quoteId !== 'string' || !uuid.test(input.quoteId)) throw new BadRequestException('INVALID_QUOTE');
-    try { return await reserveQuote(this.database.pool, customer, input.quoteId); }
-    catch (error) {
-      if (error instanceof Error && error.message === 'QUOTE_NOT_FOUND') throw new NotFoundException(error.message);
-      if (error instanceof Error && ['AVAILABILITY_CHANGED', 'QUOTE_EXPIRED'].includes(error.message)) {
-        throw new ConflictException(error.message);
-      }
-      throw error;
+    const idempotencyKey = input?.idempotencyKey;
+    if (typeof idempotencyKey !== 'string' || !idempotencyKeyPattern.test(idempotencyKey)) {
+      throw new BadRequestException('INVALID_IDEMPOTENCY_KEY');
     }
+    const quoteId = input.quoteId;
+    return withIdempotency(this.database.pool, customer, 'booking', idempotencyKey, input, async () => {
+      try { return await reserveQuote(this.database.pool, customer, quoteId); }
+      catch (error) {
+        if (error instanceof Error && error.message === 'QUOTE_NOT_FOUND') throw new NotFoundException(error.message);
+        if (error instanceof Error && ['AVAILABILITY_CHANGED', 'QUOTE_EXPIRED'].includes(error.message)) {
+          throw new ConflictException(error.message);
+        }
+        throw error;
+      }
+    });
   }
 
   @Get('bookings/:id')

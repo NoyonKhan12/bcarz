@@ -39,6 +39,8 @@ class _FareReviewState extends ConsumerState<FareReview> {
   String? _bookingError;
   String? _quoteRequestKey;
   String? _quoteRequestPayload;
+  String? _bookingRequestKey;
+  String? _bookingRequestQuoteId;
 
   @override
   void initState() {
@@ -103,8 +105,15 @@ class _FareReviewState extends ConsumerState<FareReview> {
   Future<void> _bookTrip(Quote quote) async {
     setState(() => _pending = true);
     try {
+      if (_bookingRequestQuoteId != quote.id || _bookingRequestKey == null) {
+        _bookingRequestKey = const Uuid().v4();
+        _bookingRequestQuoteId = quote.id;
+      }
       final client = await ref.read(apiClientProvider.future);
-      final json = await client.post('bookings', body: {'quoteId': quote.id}) as Map<String, dynamic>;
+      final json = await client.post('bookings', body: {
+        'quoteId': quote.id,
+        'idempotencyKey': _bookingRequestKey,
+      }) as Map<String, dynamic>;
       if (!mounted) return;
       HapticFeedback.mediumImpact();
       setState(() {

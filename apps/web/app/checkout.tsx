@@ -37,6 +37,9 @@ export function Checkout({ search, vehicleClass, language, money, onlinePayments
   // retryQuote() bumps attempt and gets a fresh key since it's a genuinely new request.
   const idempotencyKey = useMemo(() => crypto.randomUUID(), [quoteBody, attempt]);
   const error = quoteError || bookingError;
+  // Stable per quote so a retried bookTrip() for the same quote (e.g. after a network error that
+  // left the server-side booking uncertain) replays the original booking instead of erroring.
+  const bookingKey = useMemo(() => crypto.randomUUID(), [quote?.id]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -63,7 +66,7 @@ export function Checkout({ search, vehicleClass, language, money, onlinePayments
   async function bookTrip(quoteId: string) {
     setBookingError('');
     setPending(true);
-    try { setBooking(await post<Booking>('bookings', { quoteId })); }
+    try { setBooking(await post<Booking>('bookings', { quoteId, idempotencyKey: bookingKey })); }
     catch (failure) { setBookingError(errorCode(failure)); }
     finally { setPending(false); }
   }

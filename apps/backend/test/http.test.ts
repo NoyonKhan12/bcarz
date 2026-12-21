@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert';
+import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import request from 'supertest';
 import type { INestApplication } from '@nestjs/common';
@@ -12,6 +13,18 @@ let app: INestApplication;
 
 before(async () => { app = await createTestApp(); });
 after(async () => { await app.close(); await pool.end(); });
+
+/** Signs up a fresh demo customer and completes their profile, returning their session cookie and phone. */
+async function signedInCookie(): Promise<{ cookie: string; phone: string }> {
+  const phone = testPhone();
+  const challenge = await request(app.getHttpServer()).post('/v1/auth/phone/challenges').set('Origin', ORIGIN).send({ phone });
+  const verify = await request(app.getHttpServer())
+    .post('/v1/auth/phone/verification').set('Origin', ORIGIN).send({ phone, code: challenge.body.demoCode });
+  const sessionToken = cookieValue(verify.headers, 'bcarz_session');
+  const cookie = `bcarz_session=${sessionToken}`;
+  await request(app.getHttpServer()).post('/v1/auth/profile').set('Origin', ORIGIN).set('Cookie', cookie).send({ fullName: 'Test Customer' });
+  return { cookie, phone };
+}
 
 test('rejects a state-changing request whose Origin does not match PUBLIC_ORIGIN', async () => {
   const response = await request(app.getHttpServer())
@@ -63,7 +76,7 @@ test('a customer can verify, complete their profile, hold a booking, and cancel 
   const quoteId = await insertQuote(pool, customer!.id, route.rateId);
 
   const hold = await request(app.getHttpServer())
-    .post('/v1/bookings').set('Origin', ORIGIN).set('Cookie', cookie).send({ quoteId });
+    .post('/v1/bookings').set('Origin', ORIGIN).set('Cookie', cookie).send({ quoteId, idempotencyKey: randomUUID() });
   assert.equal(hold.status, 201);
   assert.equal(hold.body.status, 'HELD');
 
@@ -71,4 +84,27 @@ test('a customer can verify, complete their profile, hold a booking, and cancel 
     .post(`/v1/bookings/${hold.body.id}/cancellations`).set('Origin', ORIGIN).set('Cookie', cookie).send({});
   assert.equal(cancel.status, 201);
   assert.equal(cancel.body.status, 'CANCELLED');
+});
+
+test('rejects cancellation of a confirmed demo booking once its cancellation deadline has passed', async () => {
+  // A huge cancellation window relative to a near-future pickup puts cancellation_at (pickup_at
+  // minus cancellation_minutes) deep in the past, without affecting the booking's own expires_at.
+  const route = await insertRoute(pool, { cancellationMinutes: 60 * 24 * 365 });
+  const { cookie, phone } = await signedInCookie();
+  const { rows: [customer] } = await pool.query<{ id: string }>('SELECT id FROM customers WHERE phone = $1', [phone]);
+  const quoteId = await insertQuote(pool, customer!.id, route.rateId, { pickupAt: new Date(Date.now() + 30 * 60 * 1000) });
+
+  const hold = await request(app.getHttpServer())
+    .post('/v1/bookings').set('Origin', ORIGIN).set('Cookie', cookie).send({ quoteId, idempotencyKey: randomUUID() });
+  assert.equal(hold.status, 201);
+
+  const paid = await request(app.getHttpServer())
+    .post(`/v1/bookings/${hold.body.id}/demo-payment`).set('Origin', ORIGIN).set('Cookie', cookie).send({});
+  assert.equal(paid.status, 201);
+  assert.equal(paid.body.status, 'CONFIRMED');
+
+  const cancel = await request(app.getHttpServer())
+    .post(`/v1/bookings/${hold.body.id}/cancellations`).set('Origin', ORIGIN).set('Cookie', cookie).send({});
+  assert.equal(cancel.status, 409);
+  assert.equal(cancel.body.message, 'CANCELLATION_UNAVAILABLE');
 });
