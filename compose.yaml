@@ -17,7 +17,7 @@ services:
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |
-        psql -h db -U bcarz -d bcarz -X -v ON_ERROR_STOP=1 -f /migration.sql -f /checkout.sql -f /return-trips.sql -f /customer-profiles.sql -f /customer-inquiries.sql -f /saved-addresses.sql -f /payments.sql -f /payment-methods.sql -f /admin.sql -f /metrics.sql -f /customer-sign-in.sql -f /resource-display.sql
+        psql -h db -U bcarz -d bcarz -X -v ON_ERROR_STOP=1 -f /migration.sql -f /checkout.sql -f /return-trips.sql -f /customer-profiles.sql -f /customer-inquiries.sql -f /saved-addresses.sql -f /payments.sql -f /payment-methods.sql -f /admin.sql -f /metrics.sql -f /customer-sign-in.sql -f /resource-display.sql -f /staff-mfa.sql -f /request-throttles.sql
         if [ "$${DEMO_CHECKOUT}" = "true" ]; then
           psql -h db -U bcarz -d bcarz -X -v ON_ERROR_STOP=1 -f /catalog.sql -f /district-rates.sql
         fi
@@ -35,6 +35,8 @@ services:
       - ./infra/migrations/011_metrics.sql:/metrics.sql:ro
       - ./infra/migrations/012_customer_sign_in.sql:/customer-sign-in.sql:ro
       - ./infra/migrations/014_resource_display.sql:/resource-display.sql:ro
+      - ./infra/migrations/015_staff_mfa.sql:/staff-mfa.sql:ro
+      - ./infra/migrations/016_request_throttles.sql:/request-throttles.sql:ro
       - ./infra/migrations/013_district_rates.sql:/district-rates.sql:ro
     depends_on:
       db:

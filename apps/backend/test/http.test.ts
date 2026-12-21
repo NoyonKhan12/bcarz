@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { after, before, test } from 'node:test';
 import request from 'supertest';
 import type { INestApplication } from '@nestjs/common';
-import { hashPassword } from '../src/staff-auth.js';
+import { hashPassword } from '../src/identity/staff-auth.js';
 import { createTestApp, cookieValue } from './support/http.js';
 import { insertRoute, insertQuote, testPhone, testPool } from './support/fixtures.js';
 

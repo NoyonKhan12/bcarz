@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { hashPassword, isValidStaffEmail, staffTokenFrom, verifyPassword } from './staff-auth.ts';
+import { hashPassword, isValidStaffEmail, staffTokenFrom, verifyPassword } from './identity/staff-auth.ts';
 
 test('hashes passwords into versioned scrypt records and verifies them', async () => {
   const stored = await hashPassword('correct horse battery staple');

@@ -6,14 +6,16 @@ import {
 import { Database } from './database.js';
 import { normalizePhone, retiredBookingVehicleClass, splitFare } from './domain.js';
 import { reserveQuote } from './reservations.js';
-import { verifyPhone } from './phone-verification.js';
+import { checkRateLimit } from './rate-limit.js';
+import { verifyPhone } from './identity/phone-verification.js';
 import { reverseGeocode } from './reverse-geocoding.js';
 import { airportDetails, airportDirectory, bookingZones, cityRegion, cityRegions, districtRegions, isAirportTransfer, mapZones, tripLocation } from './trip-locations.js';
 import { districtIds, districts } from './district-locations.js';
 import { PaymentError, Payments } from './payments.js';
-import { identityGrantCookie, readAuthCookie, setCustomerSession, setIdentityGrant, tokenHash } from './customer-session.js';
-import type { CookieResponse } from './customer-session.js';
-import { authOrigin } from './customer-oidc.js';
+import { identityGrantCookie, readAuthCookie, setCustomerSession, setIdentityGrant, tokenHash } from './identity/customer-session.js';
+import type { CookieResponse } from './identity/customer-session.js';
+import { authOrigin } from './identity/customer-oidc.js';
+import { requireSameOrigin } from './identity/same-origin.js';
 
 type Input = Record<string, unknown>;
 
@@ -54,10 +56,6 @@ const bookingRead = `
 export class CheckoutController {
   constructor(private readonly database: Database, private readonly payments: Payments) {}
 
-  private requireSameOrigin(origin: string | undefined) {
-    if (!origin || origin !== process.env.PUBLIC_ORIGIN) throw new ForbiddenException('INVALID_ORIGIN');
-  }
-
   private demoEnabled() {
     const origin = process.env.PUBLIC_ORIGIN;
     return process.env.DEMO_CHECKOUT === 'true' && !!origin &&
@@ -97,7 +95,7 @@ export class CheckoutController {
   @Post('auth/phone/challenges')
   @Header('Cache-Control', 'no-store')
   async challenge(@Headers('origin') origin: string | undefined, @Body() input: Input) {
-    this.requireSameOrigin(origin);
+    requireSameOrigin(origin);
     const phone = phoneFrom(input);
     const demo = this.demoEnabled();
     if (!demo && !origin?.startsWith('https:')) throw new ForbiddenException('HTTPS_REQUIRED');
@@ -127,7 +125,7 @@ export class CheckoutController {
   @Header('Cache-Control', 'no-store')
   async verify(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined, @Body() input: Input,
     @Res({ passthrough: true }) response: CookieResponse) {
-    this.requireSameOrigin(origin);
+    requireSameOrigin(origin);
     const phone = phoneFrom(input);
     const demo = this.demoEnabled();
     if (!demo && !origin?.startsWith('https:')) throw new ForbiddenException('HTTPS_REQUIRED');
@@ -226,7 +224,7 @@ export class CheckoutController {
   @Header('Cache-Control', 'no-store')
   async inquiry(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
     @Body() input: Input) {
-    this.requireSameOrigin(origin);
+    requireSameOrigin(origin);
     const customerId = await this.customer(cookie);
     const kind = input?.kind;
     const subject = typeof input?.subject === 'string' ? input.subject.trim() : '';
@@ -285,7 +283,7 @@ export class CheckoutController {
   @Header('Cache-Control', 'no-store')
   async saveAddress(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
     @Body() input: Input) {
-    this.requireSameOrigin(origin);
+    requireSameOrigin(origin);
     const customerId = await this.customer(cookie);
     const label = typeof input?.label === 'string' ? input.label.trim() : '';
     const location = tripLocation(input, 'bangladesh');
@@ -321,7 +319,7 @@ export class CheckoutController {
   @Header('Cache-Control', 'no-store')
   async deleteAddress(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
     @Param('id') id: string) {
-    this.requireSameOrigin(origin);
+    requireSameOrigin(origin);
     const customerId = await this.customer(cookie);
     if (!uuid.test(id)) throw new NotFoundException();
     const { rowCount } = await this.database.pool.query('DELETE FROM saved_addresses WHERE id = $1 AND customer_id = $2', [id, customerId]);
@@ -333,7 +331,7 @@ export class CheckoutController {
   @Header('Cache-Control', 'no-store')
   async completeProfile(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
     @Body() input: Input) {
-    this.requireSameOrigin(origin);
+    requireSameOrigin(origin);
     const customer = await this.authenticatedCustomer(cookie);
     if (!customer.profile_required) return { profileRequired: false };
 
@@ -349,7 +347,7 @@ export class CheckoutController {
   @Header('Cache-Control', 'no-store')
   async editProfile(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
     @Body() input: Input) {
-    this.requireSameOrigin(origin);
+    requireSameOrigin(origin);
     const customerId = await this.customer(cookie);
     const { fullName, email } = this.profileFields(input);
     const { rows } = await this.database.pool.query<{ fullName: string; email: string | null; phone: string }>(`
@@ -376,7 +374,7 @@ export class CheckoutController {
   @Header('Cache-Control', 'no-store')
   async logout(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
     @Res({ passthrough: true }) response: CookieResponse) {
-    this.requireSameOrigin(origin);
+    requireSameOrigin(origin);
     const token = this.sessionToken(cookie);
     if (token && /^[a-f0-9]{64}$/.test(token)) {
       await this.database.pool.query('DELETE FROM customer_sessions WHERE token_hash = $1', [tokenHash(token)]);
@@ -428,7 +426,7 @@ export class CheckoutController {
   @Post('map/address')
   @Header('Cache-Control', 'no-store')
   async mapAddress(@Headers('origin') origin: string | undefined, @Body() input: Input) {
-    this.requireSameOrigin(origin);
+    requireSameOrigin(origin);
     const { lat, lng, zone, locale } = input ?? {};
     if (typeof zone !== 'string' || (locale !== 'en' && locale !== 'bn') ||
         typeof lat !== 'number' || typeof lng !== 'number' ||
@@ -473,8 +471,9 @@ export class CheckoutController {
   @Post('quotes')
   async quote(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
     @Body() input: Input) {
-    this.requireSameOrigin(origin);
+    requireSameOrigin(origin);
     const customerId = await this.customer(cookie);
+    if (!(await checkRateLimit(this.database.pool, 'quote', customerId, 30, 300))) throw new HttpException('QUOTE_RATE_LIMIT', 429);
     const { service, pickup, destination, vehicleClass, at, returnAt, pickupLocation, dropoffLocation, pickupRegion, dropoffRegion } = input ?? {};
     if (![service, pickup, destination, vehicleClass].every(value => typeof value === 'string' && slug.test(value)) ||
         typeof at !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(at) ||
@@ -553,7 +552,7 @@ export class CheckoutController {
   @Post('bookings')
   async hold(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
     @Body() input: Input) {
-    this.requireSameOrigin(origin);
+    requireSameOrigin(origin);
     const customer = await this.customer(cookie);
     if (typeof input?.quoteId !== 'string' || !uuid.test(input.quoteId)) throw new BadRequestException('INVALID_QUOTE');
     try { return await reserveQuote(this.database.pool, customer, input.quoteId); }
@@ -615,7 +614,7 @@ export class CheckoutController {
   @Header('Cache-Control', 'no-store')
   async openPayment(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
     @Param('id') id: string, @Body() input: Input) {
-    this.requireSameOrigin(origin);
+    requireSameOrigin(origin);
     const customer = await this.authenticatedCustomer(cookie);
     if (customer.profile_required) throw new ForbiddenException('PROFILE_REQUIRED');
     if (!uuid.test(id)) throw new NotFoundException();
@@ -662,7 +661,7 @@ export class CheckoutController {
   @Post('bookings/:id/cancellations')
   async cancel(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
     @Param('id') id: string) {
-    this.requireSameOrigin(origin);
+    requireSameOrigin(origin);
     const customer = await this.customer(cookie);
     if (!uuid.test(id)) throw new NotFoundException();
     const client = await this.database.pool.connect();
@@ -709,7 +708,7 @@ export class CheckoutController {
     @Param('id') id: string) {
     this.requireDemo();
     if (this.payments.enabled) throw new NotFoundException();
-    this.requireSameOrigin(origin);
+    requireSameOrigin(origin);
     const customer = await this.customer(cookie);
     if (!uuid.test(id)) throw new NotFoundException();
     const { rows } = await this.database.pool.query(`

@@ -3,7 +3,7 @@ import {
   BadRequestException, Body, Controller, ForbiddenException, Get, Header, Headers, HttpException,
   NotFoundException, Param, Post, Query, Res, ServiceUnavailableException, UnauthorizedException,
 } from '@nestjs/common';
-import { Database } from './database.js';
+import { Database } from '../database.js';
 import { authOrigin, exchangeOAuthCode, oauthUrl } from './customer-oidc.js';
 import type { OAuthProvider } from './customer-oidc.js';
 import { identityGrantCookie, readAuthCookie, setCustomerSession, setIdentityGrant, tokenHash } from './customer-session.js';

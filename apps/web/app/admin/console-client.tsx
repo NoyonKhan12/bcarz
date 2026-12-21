@@ -31,6 +31,7 @@ const navGroups: { label: string; links: { href: string; label: string; icon: Re
       { href: '/admin/outbox', label: 'Outbox', icon: <Icon d="M4 8l8-4.5L20 8v8l-8 4.5L4 16zM4 8l8 4.5L20 8M12 12.5v8" /> },
       { href: '/admin/audit', label: 'Audit log', icon: <Icon d="M12 3l7 2.8v5.4c0 4.4-3 7.6-7 9.3-4-1.7-7-4.9-7-9.3V5.8zM9 12l2.2 2.2L15 10" /> },
       { href: '/admin/staff', label: 'Staff', icon: <Icon d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM8.5 13.5m-2 0a2 2 0 1 0 4 0 2 2 0 1 0-4 0M13.5 11.5h4.5M13.5 15.5h3.5" />, adminOnly: true },
+      { href: '/admin/security', label: 'Security', icon: <Icon d="M12 3l7 2.8v5.4c0 4.4-3 7.6-7 9.3-4-1.7-7-4.9-7-9.3V5.8zM9.5 12l1.8 1.8L15 10" /> },
     ],
   },
 ];

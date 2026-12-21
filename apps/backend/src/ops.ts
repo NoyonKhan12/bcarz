@@ -1,18 +1,16 @@
 import {
-  BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Headers, HttpCode,
-  NotFoundException, Param, Post, Query, Res, UnauthorizedException,
+  BadRequestException, Body, ConflictException, Controller, Get, Headers,
+  NotFoundException, Param, Post, Query,
 } from '@nestjs/common';
 import { Database } from './database.js';
 import type { QueryResultRow } from 'pg';
-import { Staff } from './staff.js';
-import {
-  hashPassword, isValidStaffEmail, recordAudit, staffEmail, staffTokenFrom, type StaffIdentity,
-} from './staff-auth.js';
+import { Staff } from './identity/staff.js';
+import { hashPassword, isValidStaffEmail, recordAudit, type StaffIdentity } from './identity/staff-auth.js';
+import { requireSameOrigin } from './identity/same-origin.js';
 import { Payments } from './payments.js';
 import { isAirportTransfer } from './trip-locations.js';
 
 type Input = Record<string, unknown>;
-type CookieResponse = { cookie(name: string, value: string, options: object): void };
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const slug = /^[a-z0-9-]{1,48}$/;
 const services = ['city', 'airport', 'interdistrict', 'return'];
@@ -65,60 +63,9 @@ async function cursorKey<T extends QueryResultRow>(pool: Database['pool'], id: s
   return rows[0];
 }
 
-@Controller('ops/auth')
-export class OpsAuthController {
-  constructor(private readonly database: Database, private readonly staffAuth: Staff) {}
-
-  private requireSameOrigin(origin: string | undefined) {
-    if (!origin || origin !== process.env.PUBLIC_ORIGIN) throw new ForbiddenException('INVALID_ORIGIN');
-  }
-
-  @Post('login')
-  @HttpCode(200)
-  async login(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
-    @Body() input: Input, @Res({ passthrough: true }) response: CookieResponse) {
-    this.requireSameOrigin(origin);
-    const email = staffEmail(input?.email);
-    const password = typeof input?.password === 'string' ? input.password : '';
-    const staff = password ? await this.staffAuth.verifyCredentials(email, password) : null;
-    if (!staff) {
-      // Hold the response briefly so password checks cannot be timed or flooded cheaply.
-      await new Promise(resolve => setTimeout(resolve, 400));
-      throw new UnauthorizedException('INVALID_CREDENTIALS');
-    }
-    await this.staffAuth.dropSession(staffTokenFrom(cookie));
-    const token = await this.staffAuth.issueSession(staff.id);
-    await recordAudit(this.database.pool, staff, 'staff.signed_in', 'staff_user', staff.id);
-    response.cookie('bcarz_staff_session', token, {
-      httpOnly: true, sameSite: 'strict', secure: origin?.startsWith('https:'), path: '/', maxAge: 43_200_000,
-    });
-    return { email: staff.email, fullName: staff.fullName, role: staff.role };
-  }
-
-  @Get('session')
-  async session(@Headers('cookie') cookie: string | undefined) {
-    return this.staffAuth.authenticate(cookie);
-  }
-
-  @Post('logout')
-  async logout(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
-    @Res({ passthrough: true }) response: CookieResponse) {
-    this.requireSameOrigin(origin);
-    await this.staffAuth.dropSession(staffTokenFrom(cookie));
-    response.cookie('bcarz_staff_session', '', {
-      httpOnly: true, sameSite: 'strict', secure: origin?.startsWith('https:'), path: '/', maxAge: 0,
-    });
-    return { signedOut: true };
-  }
-}
-
 @Controller('ops')
 export class OpsConsoleController {
   constructor(private readonly database: Database, private readonly staffAuth: Staff, private readonly payments: Payments) {}
-
-  private requireSameOrigin(origin: string | undefined) {
-    if (!origin || origin !== process.env.PUBLIC_ORIGIN) throw new ForbiddenException('INVALID_ORIGIN');
-  }
 
   private async staff(cookie: string | undefined): Promise<StaffIdentity> {
     return this.staffAuth.authenticate(cookie);
@@ -301,7 +248,7 @@ export class OpsConsoleController {
   @Post('bookings/:id/cancellation')
   async cancel(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
     @Param('id') id: string) {
-    this.requireSameOrigin(origin);
+    requireSameOrigin(origin);
     const staff = await this.staff(cookie);
     if (!uuid.test(id)) throw new NotFoundException();
     const client = await this.database.pool.connect();
@@ -368,7 +315,7 @@ export class OpsConsoleController {
   @Post('inquiries/:id/closure')
   async closeInquiry(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
     @Param('id') id: string) {
-    this.requireSameOrigin(origin);
+    requireSameOrigin(origin);
     const staff = await this.staff(cookie);
     if (!uuid.test(id)) throw new NotFoundException();
     const { rows } = await this.database.pool.query<{ id: string }>(
@@ -402,7 +349,7 @@ export class OpsConsoleController {
   @Post('fleet')
   async addFleet(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
     @Body() input: Input) {
-    this.requireSameOrigin(origin);
+    requireSameOrigin(origin);
     const staff = await this.staff(cookie);
     const kind = input?.kind;
     const vehicleClass = input?.vehicleClass;
@@ -427,7 +374,7 @@ export class OpsConsoleController {
   @Post('fleet/:id/state')
   async fleetState(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
     @Param('id') id: string, @Body() input: Input) {
-    this.requireSameOrigin(origin);
+    requireSameOrigin(origin);
     const staff = await this.staff(cookie);
     if (!uuid.test(id)) throw new NotFoundException();
     const enabled = input?.enabled;
@@ -492,7 +439,7 @@ export class OpsConsoleController {
   @Post('rates')
   async addRate(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
     @Body() input: Input) {
-    this.requireSameOrigin(origin);
+    requireSameOrigin(origin);
     const staff = await this.staff(cookie);
     this.staffAuth.requireAdmin(staff);
     const route = this.route(input);
@@ -538,7 +485,7 @@ export class OpsConsoleController {
   @Post('rates/:id/publication')
   async publishRate(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
     @Param('id') id: string) {
-    this.requireSameOrigin(origin);
+    requireSameOrigin(origin);
     const staff = await this.staff(cookie);
     this.staffAuth.requireAdmin(staff);
     if (!uuid.test(id)) throw new NotFoundException();
@@ -583,7 +530,7 @@ export class OpsConsoleController {
   @Post('rates/:id/withdrawal')
   async withdrawRate(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
     @Param('id') id: string) {
-    this.requireSameOrigin(origin);
+    requireSameOrigin(origin);
     const staff = await this.staff(cookie);
     this.staffAuth.requireAdmin(staff);
     if (!uuid.test(id)) throw new NotFoundException();
@@ -751,7 +698,7 @@ export class OpsConsoleController {
   @Post('staff')
   async addStaff(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
     @Body() input: Input) {
-    this.requireSameOrigin(origin);
+    requireSameOrigin(origin);
     const staff = await this.staff(cookie);
     this.staffAuth.requireAdmin(staff);
     const email = typeof input?.email === 'string' ? input.email.trim().toLowerCase() : '';
@@ -780,7 +727,7 @@ export class OpsConsoleController {
   @Post('staff/:id/state')
   async staffState(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
     @Param('id') id: string, @Body() input: Input) {
-    this.requireSameOrigin(origin);
+    requireSameOrigin(origin);
     const staff = await this.staff(cookie);
     this.staffAuth.requireAdmin(staff);
     if (!uuid.test(id)) throw new NotFoundException();

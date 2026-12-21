@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
-import { Database } from './database.js';
+import { Database } from '../database.js';
 import {
   absentHash, hashPassword, sessionTokenHash, staffEmail, staffTokenFrom,
   verifyPassword, type StaffIdentity,
@@ -73,5 +73,34 @@ export class Staff {
     const valid = await verifyPassword(password, user?.password_hash ?? absentHash);
     if (!user || !user.enabled || !valid) return null;
     return { id: user.id, email: user.email, fullName: user.full_name, role: user.role };
+  }
+
+  /** Returns true while this email is locked out from login attempts. */
+  async isLoginLocked(email: string): Promise<boolean> {
+    const { rows } = await this.database.pool.query(
+      'SELECT 1 FROM staff_login_attempts WHERE email = $1 AND locked_until > now()', [email],
+    );
+    return !!rows[0];
+  }
+
+  /**
+   * Records a failed login attempt, locking the account for an exponentially growing window
+   * (starting at the 5th consecutive failure, doubling up to a 60-minute cap) once reached.
+   */
+  async recordLoginFailure(email: string): Promise<void> {
+    await this.database.pool.query(`
+      INSERT INTO staff_login_attempts (email, failed_count, locked_until, updated_at)
+      VALUES ($1, 1, NULL, now())
+      ON CONFLICT (email) DO UPDATE SET
+        failed_count = staff_login_attempts.failed_count + 1,
+        locked_until = CASE WHEN staff_login_attempts.failed_count + 1 >= 5
+          THEN now() + (least(power(2, staff_login_attempts.failed_count + 1 - 5), 60) * interval '1 minute')
+          ELSE NULL END,
+        updated_at = now()
+    `, [email]);
+  }
+
+  async clearLoginAttempts(email: string): Promise<void> {
+    await this.database.pool.query('DELETE FROM staff_login_attempts WHERE email = $1', [email]);
   }
 }

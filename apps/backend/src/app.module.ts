@@ -1,13 +1,13 @@
 import { BadRequestException, Controller, Get, Module, Query } from '@nestjs/common';
 import { Database } from './database.js';
-import { CustomerSignInController } from './customer-sign-in.js';
+import { DatabaseModule } from './database.module.js';
 import { CheckoutController } from './checkout.js';
 import { retiredBookingVehicleClass, splitFare } from './domain.js';
+import { IdentityModule } from './identity/identity.module.js';
 import { JobScheduler } from './jobs.js';
-import { OpsAuthController, OpsConsoleController } from './ops.js';
+import { OpsConsoleController } from './ops.js';
 import { Payments } from './payments.js';
 import { SslcommerzGateway, sslcommerzConfig } from './sslcommerz.js';
-import { Staff } from './staff.js';
 
 const availabilitySql = `
   SELECT rate.vehicle_class, rate.total_paisa, rate.advance_bps, rate.duration_minutes
@@ -60,8 +60,9 @@ class AvailabilityController {
 }
 
 @Module({
-  controllers: [AvailabilityController, CheckoutController, CustomerSignInController, OpsAuthController, OpsConsoleController],
-  providers: [Database, Staff, JobScheduler, {
+  imports: [DatabaseModule, IdentityModule],
+  controllers: [AvailabilityController, CheckoutController, OpsConsoleController],
+  providers: [JobScheduler, {
     provide: Payments,
     inject: [Database],
     useFactory: (database: Database) => {
