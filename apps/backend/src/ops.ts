@@ -278,7 +278,8 @@ export class OpsConsoleController {
       `, [id, localDemo && !this.payments.enabled]);
       const cancelled = rows[0];
       if (cancelled) {
-        await recordAudit(client, staff, 'booking.cancelled', 'booking', cancelled.id, { priorStatus: cancelled.prior_status });
+        await recordAudit(client, staff, 'booking.cancelled', 'booking', cancelled.id,
+          { before: { status: cancelled.prior_status }, after: { status: 'CANCELLED' } });
       }
       await client.query('COMMIT');
       if (cancelled) return { id: cancelled.id, status: 'CANCELLED' };
@@ -317,14 +318,14 @@ export class OpsConsoleController {
     requireSameOrigin(origin);
     const staff = await this.staff(cookie);
     if (!uuid.test(id)) throw new NotFoundException();
+    const { rows: before } = await this.database.pool.query<{ status: string }>(
+      'SELECT status FROM customer_inquiries WHERE id = $1', [id]);
+    if (!before[0]) throw new NotFoundException();
     const { rows } = await this.database.pool.query<{ id: string }>(
       "UPDATE customer_inquiries SET status = 'CLOSED' WHERE id = $1 AND status <> 'CLOSED' RETURNING id", [id]);
-    if (!rows[0]) {
-      const existing = await this.database.pool.query<{ status: string }>('SELECT status FROM customer_inquiries WHERE id = $1', [id]);
-      if (!existing.rows[0]) throw new NotFoundException();
-      return { id, status: existing.rows[0].status };
-    }
-    await recordAudit(this.database.pool, staff, 'inquiry.closed', 'customer_inquiry', id);
+    if (!rows[0]) return { id, status: before[0].status };
+    await recordAudit(this.database.pool, staff, 'inquiry.closed', 'customer_inquiry', id,
+      { before: { status: before[0].status }, after: { status: 'CLOSED' } });
     return { id, status: 'CLOSED' };
   }
 

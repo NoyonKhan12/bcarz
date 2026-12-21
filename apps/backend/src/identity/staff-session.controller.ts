@@ -101,7 +101,8 @@ export class OpsAuthController {
     if (typeof code !== 'string') throw new BadRequestException('INVALID_MFA_INPUT');
     const confirmed = await confirmMfa(this.database.pool, staff.id, code);
     if (!confirmed) throw new BadRequestException('INVALID_MFA_CODE');
-    await recordAudit(this.database.pool, staff, 'staff.mfa_enabled', 'staff_user', staff.id);
+    await recordAudit(this.database.pool, staff, 'staff.mfa_enabled', 'staff_user', staff.id,
+      { before: { mfaEnabled: false }, after: { mfaEnabled: true } });
     return { confirmed: true };
   }
 
@@ -110,7 +111,8 @@ export class OpsAuthController {
     requireSameOrigin(origin);
     const staff = await this.staffAuth.authenticate(cookie);
     await disableMfa(this.database.pool, staff.id);
-    await recordAudit(this.database.pool, staff, 'staff.mfa_disabled', 'staff_user', staff.id);
+    await recordAudit(this.database.pool, staff, 'staff.mfa_disabled', 'staff_user', staff.id,
+      { before: { mfaEnabled: true }, after: { mfaEnabled: false } });
     return { disabled: true };
   }
 }

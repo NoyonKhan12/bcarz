@@ -83,7 +83,7 @@ export async function substituteDriver(pool: Pool, bookingId: string, requestedD
     );
     await client.query("INSERT INTO assignments (booking_id, resource_id, state) VALUES ($1, $2, 'OFFERED')", [bookingId, driverId]);
     await client.query('COMMIT');
-    return { driverResourceId: driverId };
+    return { driverResourceId: driverId, previousDriverResourceId: current.resource_id };
   } catch (error) {
     await client.query('ROLLBACK');
     if (typeof error === 'object' && error !== null && 'code' in error && error.code === '23P01') {

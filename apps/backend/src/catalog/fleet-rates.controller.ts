@@ -143,6 +143,8 @@ export class CatalogController {
     const licenseNumber = typeof input?.licenseNumber === 'string' && input.licenseNumber.trim()
       ? input.licenseNumber.trim().slice(0, 40) : null;
     const licenseExpiry = input?.licenseExpiry == null ? null : this.isoDate(input.licenseExpiry);
+    const { rows: before } = await this.database.pool.query<{ name: string; phone: string }>(
+      'SELECT name, phone FROM driver_profiles WHERE resource_id = $1', [id]);
     const { rows } = await this.database.pool.query(`
       INSERT INTO driver_profiles (resource_id, name, name_bn, phone, license_number, license_expiry)
       SELECT $1, $2, $3, $4, $5, $6::date WHERE EXISTS (SELECT 1 FROM resources WHERE id = $1 AND kind = 'driver')
@@ -151,7 +153,8 @@ export class CatalogController {
       RETURNING resource_id
     `, [id, name, nameBn, phone, licenseNumber, licenseExpiry]);
     if (!rows[0]) throw new NotFoundException();
-    await recordAudit(this.database.pool, staff, 'fleet.driver_profile_updated', 'resource', id, { name, phone });
+    await recordAudit(this.database.pool, staff, 'fleet.driver_profile_updated', 'resource', id,
+      { before: before[0] ?? null, after: { name, phone } });
     return { resourceId: id, name, nameBn, phone, licenseNumber, licenseExpiry };
   }
 
@@ -167,6 +170,8 @@ export class CatalogController {
       throw new BadRequestException('INVALID_VEHICLE_PROFILE');
     }
     const color = typeof input?.color === 'string' && input.color.trim() ? input.color.trim().slice(0, 30) : null;
+    const { rows: before } = await this.database.pool.query<{ model: string; plate: string }>(
+      'SELECT model, plate FROM vehicle_profiles WHERE resource_id = $1', [id]);
     const { rows } = await this.database.pool.query(`
       INSERT INTO vehicle_profiles (resource_id, model, plate, color)
       SELECT $1, $2, $3, $4 WHERE EXISTS (SELECT 1 FROM resources WHERE id = $1 AND kind = 'vehicle')
@@ -174,7 +179,8 @@ export class CatalogController {
       RETURNING resource_id
     `, [id, model, plate, color]);
     if (!rows[0]) throw new NotFoundException();
-    await recordAudit(this.database.pool, staff, 'fleet.vehicle_profile_updated', 'resource', id, { model, plate });
+    await recordAudit(this.database.pool, staff, 'fleet.vehicle_profile_updated', 'resource', id,
+      { before: before[0] ?? null, after: { model, plate } });
     return { resourceId: id, model, plate, color };
   }
 
@@ -225,12 +231,16 @@ export class CatalogController {
     requireSameOrigin(origin);
     const staff = await this.staff(cookie);
     if (!uuid.test(id)) throw new NotFoundException();
-    const { rows } = await this.database.pool.query<{ resource_id: string }>(`
+    const { rows } = await this.database.pool.query<{ resource_id: string; start_at: string; end_at: string }>(`
       UPDATE resource_reservations SET active = false
-      WHERE id = $1 AND booking_id IS NULL AND active RETURNING resource_id
+      WHERE id = $1 AND booking_id IS NULL AND active
+      RETURNING resource_id, lower(occupied_window) AS start_at, upper(occupied_window) AS end_at
     `, [id]);
     if (!rows[0]) throw new NotFoundException();
-    await recordAudit(this.database.pool, staff, 'fleet.maintenance_released', 'resource', rows[0].resource_id, { maintenanceId: id });
+    await recordAudit(this.database.pool, staff, 'fleet.maintenance_released', 'resource', rows[0].resource_id, {
+      maintenanceId: id, startAt: rows[0].start_at, endAt: rows[0].end_at,
+      before: { active: true }, after: { active: false },
+    });
     return { released: true };
   }
 
@@ -353,6 +363,7 @@ export class CatalogController {
       await recordAudit(client, staff, 'rate.published', 'service_rate', id, {
         route: `${rate.service}:${rate.pickup_zone}:${rate.destination_zone}:${rate.vehicle_class}`,
         replaced: current.rows[0]?.id ?? null,
+        before: { published: false }, after: { published: true },
       });
       await client.query('COMMIT');
       return { id, published: true };
@@ -383,6 +394,7 @@ export class CatalogController {
     const rate = rows[0];
     await recordAudit(this.database.pool, staff, 'rate.withdrawn', 'service_rate', id, {
       route: `${rate.service}:${rate.pickup_zone}:${rate.destination_zone}:${rate.vehicle_class}`,
+      before: { published: true }, after: { published: false },
     });
     return { id, published: false };
   }

@@ -24,7 +24,9 @@ export class DispatchOpsController {
     }
     try {
       const result = await substituteDriver(this.database.pool, id, resourceId);
-      await recordAudit(this.database.pool, staff, 'booking.driver_assigned', 'booking', id, { driverResourceId: result.driverResourceId });
+      await recordAudit(this.database.pool, staff, 'booking.driver_assigned', 'booking', id, {
+        before: { driverResourceId: result.previousDriverResourceId }, after: { driverResourceId: result.driverResourceId },
+      });
       return result;
     } catch (error) {
       if (error instanceof Error && ['NO_ACTIVE_DRIVER_RESERVATION', 'NO_SUBSTITUTE_AVAILABLE', 'DRIVER_UNAVAILABLE', 'AVAILABILITY_CHANGED'].includes(error.message)) {
