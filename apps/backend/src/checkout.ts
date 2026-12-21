@@ -585,15 +585,17 @@ export class CheckoutController {
     if (!uuid.test(id)) throw new NotFoundException();
     const { rows } = await this.database.pool.query<{
       kind: 'driver' | 'vehicle'; vehicle_class: string | null;
-      display_name: string | null; display_name_bn: string | null; display_phone: string | null;
-      display_model: string | null; display_plate: string | null;
+      driver_name: string | null; driver_name_bn: string | null; driver_phone: string | null;
+      vehicle_model: string | null; vehicle_plate: string | null;
     }>(`
       SELECT resource.kind, resource.vehicle_class,
-        resource.display_name, resource.display_name_bn, resource.display_phone,
-        resource.display_model, resource.display_plate
+        driver.name AS driver_name, driver.name_bn AS driver_name_bn, driver.phone AS driver_phone,
+        vehicle.model AS vehicle_model, vehicle.plate AS vehicle_plate
       FROM resource_reservations reservation
       JOIN bookings booking ON booking.id = reservation.booking_id
       JOIN resources resource ON resource.kind = reservation.resource_type AND resource.id = reservation.resource_id
+      LEFT JOIN driver_profiles driver ON driver.resource_id = resource.id
+      LEFT JOIN vehicle_profiles vehicle ON vehicle.resource_id = resource.id
       WHERE reservation.booking_id = $1 AND reservation.active AND booking.customer_id = $2
       ORDER BY resource.kind
     `, [id, customer]);
@@ -601,11 +603,11 @@ export class CheckoutController {
     const driver = rows.find(row => row.kind === 'driver');
     const vehicle = rows.find(row => row.kind === 'vehicle');
     return {
-      driver: driver && driver.display_name
-        ? { name: driver.display_name, name_bn: driver.display_name_bn, phone: driver.display_phone }
+      driver: driver && driver.driver_name
+        ? { name: driver.driver_name, name_bn: driver.driver_name_bn, phone: driver.driver_phone }
         : null,
-      vehicle: vehicle && (vehicle.display_model || vehicle.display_plate)
-        ? { model: vehicle.display_model, plate: vehicle.display_plate, vehicle_class: vehicle.vehicle_class }
+      vehicle: vehicle && (vehicle.vehicle_model || vehicle.vehicle_plate)
+        ? { model: vehicle.vehicle_model, plate: vehicle.vehicle_plate, vehicle_class: vehicle.vehicle_class }
         : null,
     };
   }
