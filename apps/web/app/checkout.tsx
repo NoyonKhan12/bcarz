@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { PaymentAction } from './payment-action';
 import { BookingId } from './booking-id';
 import { api, ApiError } from './auth-client';
@@ -32,12 +32,16 @@ export function Checkout({ search, vehicleClass, language, money, onlinePayments
   const [bookingError, setBookingError] = useState('');
   const paymentHeading = useRef<HTMLHeadingElement>(null);
   const quoteBody = JSON.stringify({ ...search, vehicleClass });
+  // Stable per (quoteBody, attempt) so an aborted-and-immediately-refired effect (e.g. React
+  // Strict Mode) safely replays the same quote instead of creating a duplicate; a deliberate
+  // retryQuote() bumps attempt and gets a fresh key since it's a genuinely new request.
+  const idempotencyKey = useMemo(() => crypto.randomUUID(), [quoteBody, attempt]);
   const error = quoteError || bookingError;
 
   useEffect(() => {
     const controller = new AbortController();
     api<Quote>('quotes', {
-      body: JSON.parse(quoteBody),
+      body: { ...JSON.parse(quoteBody), idempotencyKey },
       signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
     }).then(result => {
       if (!controller.signal.aborted) setQuote(result);
@@ -45,7 +49,7 @@ export function Checkout({ search, vehicleClass, language, money, onlinePayments
       if (!controller.signal.aborted) setQuoteError(errorCode(failure));
     });
     return () => controller.abort();
-  }, [quoteBody, attempt]);
+  }, [quoteBody, attempt, idempotencyKey]);
 
   useEffect(() => {
     if (booking) paymentHeading.current?.focus();

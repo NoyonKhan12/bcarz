@@ -17,7 +17,7 @@ services:
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |
-        psql -h db -U bcarz -d bcarz -X -v ON_ERROR_STOP=1 -f /migration.sql -f /checkout.sql -f /return-trips.sql -f /customer-profiles.sql -f /customer-inquiries.sql -f /saved-addresses.sql -f /payments.sql -f /payment-methods.sql -f /admin.sql -f /metrics.sql -f /customer-sign-in.sql -f /resource-display.sql -f /staff-mfa.sql -f /request-throttles.sql -f /fleet-profiles.sql
+        psql -h db -U bcarz -d bcarz -X -v ON_ERROR_STOP=1 -f /migration.sql -f /checkout.sql -f /return-trips.sql -f /customer-profiles.sql -f /customer-inquiries.sql -f /saved-addresses.sql -f /payments.sql -f /payment-methods.sql -f /admin.sql -f /metrics.sql -f /customer-sign-in.sql -f /resource-display.sql -f /staff-mfa.sql -f /request-throttles.sql -f /fleet-profiles.sql -f /idempotency.sql -f /booking-changes.sql
         if [ "$${DEMO_CHECKOUT}" = "true" ]; then
           psql -h db -U bcarz -d bcarz -X -v ON_ERROR_STOP=1 -f /catalog.sql -f /district-rates.sql
         fi
@@ -38,6 +38,8 @@ services:
       - ./infra/migrations/015_staff_mfa.sql:/staff-mfa.sql:ro
       - ./infra/migrations/016_request_throttles.sql:/request-throttles.sql:ro
       - ./infra/migrations/017_fleet_profiles.sql:/fleet-profiles.sql:ro
+      - ./infra/migrations/018_idempotency.sql:/idempotency.sql:ro
+      - ./infra/migrations/019_booking_changes.sql:/booking-changes.sql:ro
       - ./infra/migrations/013_district_rates.sql:/district-rates.sql:ro
     depends_on:
       db:

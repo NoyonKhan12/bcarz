@@ -1,6 +1,6 @@
 import type { Pool, PoolClient } from 'pg';
 
-async function expireHolds(client: PoolClient) {
+export async function expireHolds(client: Pool | PoolClient) {
   await client.query(`
     WITH due AS (
       SELECT id FROM bookings WHERE status = 'HELD' AND expires_at <= now()

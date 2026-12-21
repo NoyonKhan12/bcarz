@@ -7,8 +7,6 @@ import { retiredBookingVehicleClass, splitFare } from './domain.js';
 import { IdentityModule } from './identity/identity.module.js';
 import { JobScheduler } from './jobs.js';
 import { OpsConsoleController } from './ops.js';
-import { Payments } from './payments.js';
-import { SslcommerzGateway, sslcommerzConfig } from './sslcommerz.js';
 
 const availabilitySql = `
   SELECT rate.vehicle_class, rate.total_paisa, rate.advance_bps, rate.duration_minutes
@@ -63,13 +61,6 @@ class AvailabilityController {
 @Module({
   imports: [DatabaseModule, IdentityModule, CatalogModule],
   controllers: [AvailabilityController, CheckoutController, OpsConsoleController],
-  providers: [JobScheduler, {
-    provide: Payments,
-    inject: [Database],
-    useFactory: (database: Database) => {
-      const config = sslcommerzConfig();
-      return new Payments(database.pool, config && new SslcommerzGateway(config));
-    },
-  }],
+  providers: [JobScheduler],
 })
 export class AppModule {}

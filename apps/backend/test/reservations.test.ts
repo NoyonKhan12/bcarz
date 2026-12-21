@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { after, test } from 'node:test';
-import { reserveQuote } from '../src/reservations.js';
+import { expireHolds, reserveQuote } from '../src/reservations.js';
 import { insertCustomer, insertQuote, insertRoute, testPool } from './support/fixtures.js';
 
 const pool = testPool();
@@ -55,4 +55,19 @@ test('allows only one of two concurrent holds to win the last vehicle', async ()
     WHERE resource_type = 'vehicle' AND resource_id = $1 AND active
   `, [route.vehicleId]);
   assert.equal(rows[0]!.count, '1');
+});
+
+test('expireHolds releases an abandoned hold and its resource reservations', async () => {
+  const route = await insertRoute(pool);
+  const customerId = await insertCustomer(pool);
+  const quoteId = await insertQuote(pool, customerId, route.rateId, { pickupAt: new Date(Date.now() + 60 * 60 * 1000) });
+  const booking = await reserveQuote(pool, customerId, quoteId);
+  await pool.query("UPDATE bookings SET expires_at = now() - interval '1 minute' WHERE id = $1", [booking.id]);
+
+  await expireHolds(pool);
+
+  const { rows: [afterSweep] } = await pool.query<{ status: string }>('SELECT status FROM bookings WHERE id = $1', [booking.id]);
+  assert.equal(afterSweep!.status, 'EXPIRED');
+  const { rows: active } = await pool.query('SELECT 1 FROM resource_reservations WHERE booking_id = $1 AND active', [booking.id]);
+  assert.equal(active.length, 0);
 });

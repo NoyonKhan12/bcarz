@@ -1,9 +1,17 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
+import { Database } from './database.js';
+import { JobScheduler } from './jobs.js';
+import { expireHolds } from './reservations.js';
 
 async function bootstrap() {
   const app = await NestFactory.createApplicationContext(AppModule);
+  const database = app.get(Database);
+  const scheduler = app.get(JobScheduler);
+  // Abandoned holds are also expired lazily on the next booking attempt for the same resource
+  // (reservations.ts), but this sweep reclaims capacity even when no one else ever asks for it.
+  scheduler.every('hold-expiry-sweep', Number(process.env.HOLD_SWEEP_INTERVAL_MS ?? 15_000), () => expireHolds(database.pool));
   // Shutdown is handled explicitly below instead of via enableShutdownHooks(), which would
   // register its own competing SIGTERM/SIGINT listener and double-close the app.
   // A standalone application context has no open handle of its own, so without this the

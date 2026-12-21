@@ -1,35 +1,24 @@
-import { createHmac, randomBytes, randomInt } from 'node:crypto';
 import {
   BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException,
-  Get, Header, Headers, HttpCode, HttpException, NotFoundException, Param, Patch, Post, Query, Res, UnauthorizedException,
+  Get, Header, Headers, HttpCode, HttpException, NotFoundException, Param, Post, Query, Res,
 } from '@nestjs/common';
 import { Database } from './database.js';
-import { normalizePhone, retiredBookingVehicleClass, splitFare } from './domain.js';
+import { retiredBookingVehicleClass, splitFare } from './domain.js';
 import { reserveQuote } from './reservations.js';
+import { acceptBookingChange, proposeBookingChange } from './booking-changes.js';
 import { checkRateLimit } from './rate-limit.js';
-import { verifyPhone } from './identity/phone-verification.js';
+import { idempotencyKeyPattern, withIdempotency } from './idempotency.js';
 import { reverseGeocode } from './reverse-geocoding.js';
 import { airportDetails, airportDirectory, bookingZones, cityRegion, cityRegions, districtRegions, isAirportTransfer, mapZones, tripLocation } from './trip-locations.js';
 import { districtIds, districts } from './district-locations.js';
 import { PaymentError, Payments } from './payments.js';
-import { identityGrantCookie, readAuthCookie, setCustomerSession, setIdentityGrant, tokenHash } from './identity/customer-session.js';
-import type { CookieResponse } from './identity/customer-session.js';
-import { authOrigin } from './identity/customer-oidc.js';
+import { CustomerIdentity } from './identity/customer-identity.js';
 import { requireSameOrigin } from './identity/same-origin.js';
 
 type Input = Record<string, unknown>;
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const slug = /^[a-z0-9-]{1,48}$/;
-const otpKey = randomBytes(32);
-const otpHash = (phone: string, code: string) =>
-  createHmac('sha256', otpKey).update(phone + ':' + code).digest('hex');
-
-function phoneFrom(input: Input | undefined) {
-  if (typeof input?.phone !== 'string' || input.phone.length > 32) throw new BadRequestException('INVALID_PHONE');
-  try { return normalizePhone(input.phone); }
-  catch { throw new BadRequestException('INVALID_PHONE'); }
-}
 
 const bookingRead = `
   SELECT booking.id, 'BC-' || booking.booking_number AS booking_code,
@@ -54,170 +43,24 @@ const bookingRead = `
 
 @Controller()
 export class CheckoutController {
-  constructor(private readonly database: Database, private readonly payments: Payments) {}
+  constructor(private readonly database: Database, private readonly payments: Payments, private readonly identity: CustomerIdentity) {}
 
-  private demoEnabled() {
-    const origin = process.env.PUBLIC_ORIGIN;
-    return process.env.DEMO_CHECKOUT === 'true' && !!origin &&
-      /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
-  }
-
-  private requireDemo() {
-    if (!this.demoEnabled()) throw new NotFoundException();
-  }
-
-  private sessionToken(cookie: string | undefined) {
-    return readAuthCookie(cookie, 'bcarz_session');
-  }
-
-  private async authenticatedCustomer(cookie: string | undefined) {
-    const token = this.sessionToken(cookie);
-    if (!token || !/^[a-f0-9]{64}$/.test(token)) throw new UnauthorizedException();
-    const { rows } = await this.database.pool.query<{
-      id: string; profile_required: boolean; full_name: string | null; phone_hint: string; phone: string; email: string | null;
-    }>(`
-      SELECT customer.id, customer.profile_required, customer.full_name, customer.phone, customer.email,
-        '+880 •••• ' || right(customer.phone, 4) AS phone_hint
-      FROM customer_sessions session
-      JOIN customers customer ON customer.id = session.customer_id
-      WHERE session.token_hash = $1 AND session.expires_at > now() AND session.verified_by = $2
-    `, [tokenHash(token), this.demoEnabled() ? 'demo' : 'sms']);
-    if (!rows[0]) throw new UnauthorizedException();
-    return rows[0];
-  }
-
-  private async customer(cookie: string | undefined): Promise<string> {
-    const customer = await this.authenticatedCustomer(cookie);
-    if (customer.profile_required) throw new ForbiddenException('PROFILE_REQUIRED');
-    return customer.id;
-  }
-
-  @Post('auth/phone/challenges')
+  @Get('bookings')
   @Header('Cache-Control', 'no-store')
-  async challenge(@Headers('origin') origin: string | undefined, @Body() input: Input) {
-    requireSameOrigin(origin);
-    const phone = phoneFrom(input);
-    const demo = this.demoEnabled();
-    if (!demo && !origin?.startsWith('https:')) throw new ForbiddenException('HTTPS_REQUIRED');
-    const code = demo ? '123456' : String(randomInt(100000, 1000000));
-    const result = await this.database.pool.query(`
-      INSERT INTO phone_challenges (phone, code_hash, expires_at)
-      VALUES ($1, $2, now() + interval '5 minutes')
-      ON CONFLICT (phone) DO UPDATE
-      SET code_hash = excluded.code_hash, expires_at = excluded.expires_at, issued_at = now(), attempts = 0, used_at = NULL, provider_sid = NULL
-      WHERE phone_challenges.issued_at <= now() - interval '1 minute'
-      RETURNING phone
-    `, [phone, otpHash(phone, code)]);
-    if (!result.rowCount) throw new HttpException('OTP_RESEND_LIMIT', 429);
-    if (demo) return { demoCode: code };
-    const verification = await verifyPhone('Verifications', { To: phone, Channel: 'sms' });
-    if (verification.status !== 'pending' || verification.to !== phone) {
-      throw new UnauthorizedException('OTP_NOT_SENT');
+  async bookings(@Headers('cookie') cookie: string | undefined, @Query('before') before?: string) {
+    const customer = await this.identity.customer(cookie);
+    if (before !== undefined && (typeof before !== 'string' || !uuid.test(before))) {
+      throw new BadRequestException('INVALID_BOOKING_CURSOR');
     }
-    await this.database.pool.query(
-      'UPDATE phone_challenges SET provider_sid = $3 WHERE phone = $1 AND code_hash = $2',
-      [phone, otpHash(phone, code), verification.sid],
-    );
-    return { sent: true };
-  }
-
-  @Post('auth/phone/verification')
-  @Header('Cache-Control', 'no-store')
-  async verify(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined, @Body() input: Input,
-    @Res({ passthrough: true }) response: CookieResponse) {
-    requireSameOrigin(origin);
-    const phone = phoneFrom(input);
-    const demo = this.demoEnabled();
-    if (!demo && !origin?.startsWith('https:')) throw new ForbiddenException('HTTPS_REQUIRED');
-    if (typeof input.code !== 'string' || !/^\d{6}$/.test(input.code)) throw new BadRequestException('INVALID_OTP');
-    const linking = input.link === true;
-    const grantToken = linking ? readAuthCookie(cookie, identityGrantCookie) : undefined;
-    if (linking && (!authOrigin() || !grantToken)) throw new UnauthorizedException('IDENTITY_LINK_EXPIRED');
-    let providerSid: string | null = null;
-    if (!demo) {
-      const attempt = await this.database.pool.query<{ provider_sid: string }>(`
-        UPDATE phone_challenges SET attempts = attempts + 1
-        WHERE phone = $1 AND used_at IS NULL AND expires_at > now() AND attempts < 5
-          AND provider_sid IS NOT NULL RETURNING provider_sid
-      `, [phone]);
-      providerSid = attempt.rows[0]?.provider_sid ?? null;
-      if (!providerSid) throw new UnauthorizedException('INVALID_OTP');
-      const verification = await verifyPhone('VerificationCheck', { VerificationSid: providerSid, Code: input.code });
-      if (verification.status !== 'approved' || verification.sid !== providerSid || verification.to !== phone) {
-        throw new UnauthorizedException('INVALID_OTP');
-      }
-    }
-    const token = randomBytes(32).toString('hex');
-    const previousToken = this.sessionToken(cookie);
-    const client = await this.database.pool.connect();
-    let customer: { id: string; profile_required: boolean } | undefined;
-    try {
-      await client.query('BEGIN');
-      const grant = grantToken ? (await client.query<{ provider: string; subject: string }>(`
-        SELECT provider, subject FROM customer_identity_grants WHERE token_hash = $1 AND expires_at > now() FOR UPDATE
-      `, [tokenHash(grantToken)])).rows[0] : undefined;
-      if (linking && !grant) throw new UnauthorizedException('IDENTITY_LINK_EXPIRED');
-      const result = await client.query<{ id: string; profile_required: boolean }>(`
-        WITH checked AS (
-          UPDATE phone_challenges SET attempts = attempts + CASE WHEN $4::text IS NULL THEN 1 ELSE 0 END,
-            used_at = CASE WHEN ($4::text IS NULL AND code_hash = $2) OR provider_sid = $4 THEN now() ELSE NULL END
-          WHERE phone = $1 AND used_at IS NULL AND expires_at > now()
-            AND (($4::text IS NULL AND provider_sid IS NULL AND attempts < 5) OR provider_sid = $4)
-          RETURNING phone, used_at
-        ), customer AS (
-          INSERT INTO customers (phone, verified_by) SELECT phone, $5 FROM checked WHERE used_at IS NOT NULL
-          ON CONFLICT (phone, verified_by) DO UPDATE SET phone = excluded.phone RETURNING id, profile_required
-        ), revoked AS (
-          DELETE FROM customer_sessions WHERE token_hash = $6 AND EXISTS (SELECT 1 FROM customer)
-        ), created_session AS (
-          INSERT INTO customer_sessions (token_hash, customer_id, expires_at, verified_by)
-          SELECT $3, id, now() + interval '1 day', $5 FROM customer RETURNING customer_id
-        )
-        SELECT customer.id, customer.profile_required FROM customer JOIN created_session ON created_session.customer_id = customer.id
-      `, [phone, otpHash(phone, input.code), tokenHash(token), providerSid, demo ? 'demo' : 'sms', previousToken ? tokenHash(previousToken) : null]);
-      customer = result.rows[0];
-      if (customer && grant && grantToken) {
-        await client.query(`
-          INSERT INTO customer_identities (provider, subject, customer_id) VALUES ($1, $2, $3)
-          ON CONFLICT (provider, subject) DO NOTHING
-        `, [grant.provider, grant.subject, customer.id]);
-        const { rows: [identity] } = await client.query<{ customer_id: string }>(`
-          SELECT customer_id FROM customer_identities WHERE provider = $1 AND subject = $2
-        `, [grant.provider, grant.subject]);
-        if (identity?.customer_id !== customer.id) throw new ConflictException('IDENTITY_ALREADY_LINKED');
-        await client.query('DELETE FROM customer_identity_grants WHERE token_hash = $1', [tokenHash(grantToken)]);
-      }
-      await client.query('COMMIT');
-    } catch (error) {
-      await client.query('ROLLBACK');
-      throw error;
-    } finally { client.release(); }
-    if (!customer) throw new UnauthorizedException('INVALID_OTP');
-    setCustomerSession(response, token, origin?.startsWith('https:') ?? false);
-    if (linking) setIdentityGrant(response, '');
-    return { verified: true, profileRequired: customer.profile_required };
-  }
-
-  @Get('auth/session')
-  @Header('Cache-Control', 'no-store')
-  async session(@Headers('cookie') cookie: string | undefined) {
-    const customer = await this.authenticatedCustomer(cookie);
-    return {
-      verified: true,
-      demo: this.demoEnabled(),
-      onlinePayments: this.payments.enabled,
-      phoneHint: customer.phone_hint,
-      profileRequired: customer.profile_required,
-      fullName: customer.full_name,
-    };
-  }
-
-  @Get('auth/profile')
-  @Header('Cache-Control', 'no-store')
-  async profile(@Headers('cookie') cookie: string | undefined) {
-    const customer = await this.authenticatedCustomer(cookie);
-    if (customer.profile_required) throw new ForbiddenException('PROFILE_REQUIRED');
-    return { fullName: customer.full_name, email: customer.email, phone: customer.phone };
+    const { rows } = await this.database.pool.query(`
+      ${bookingRead}
+      WHERE booking.customer_id = $1 AND ($2::uuid IS NULL OR (booking.expires_at, booking.id) < (
+        SELECT cursor.expires_at, cursor.id FROM bookings cursor
+        WHERE cursor.id = $2 AND cursor.customer_id = $1
+      ))
+      ORDER BY booking.expires_at DESC, booking.id DESC LIMIT 25
+    `, [customer, before ?? null]);
+    return rows;
   }
 
   @Post('customer-inquiries')
@@ -225,7 +68,7 @@ export class CheckoutController {
   async inquiry(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
     @Body() input: Input) {
     requireSameOrigin(origin);
-    const customerId = await this.customer(cookie);
+    const customerId = await this.identity.customer(cookie);
     const kind = input?.kind;
     const subject = typeof input?.subject === 'string' ? input.subject.trim() : '';
     const organization = typeof input?.organization === 'string' ? input.organization.trim() : '';
@@ -272,7 +115,7 @@ export class CheckoutController {
   @Get('saved-addresses')
   @Header('Cache-Control', 'no-store')
   async savedAddresses(@Headers('cookie') cookie: string | undefined) {
-    const customerId = await this.customer(cookie);
+    const customerId = await this.identity.customer(cookie);
     const { rows } = await this.database.pool.query(
       'SELECT id, label, address, pin FROM saved_addresses WHERE customer_id = $1 ORDER BY created_at, id', [customerId],
     );
@@ -284,7 +127,7 @@ export class CheckoutController {
   async saveAddress(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
     @Body() input: Input) {
     requireSameOrigin(origin);
-    const customerId = await this.customer(cookie);
+    const customerId = await this.identity.customer(cookie);
     const label = typeof input?.label === 'string' ? input.label.trim() : '';
     const location = tripLocation(input, 'bangladesh');
     if (label.length < 2 || label.length > 60 || /[\u0000-\u001f\u007f]/.test(label) ||
@@ -320,86 +163,13 @@ export class CheckoutController {
   async deleteAddress(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
     @Param('id') id: string) {
     requireSameOrigin(origin);
-    const customerId = await this.customer(cookie);
+    const customerId = await this.identity.customer(cookie);
     if (!uuid.test(id)) throw new NotFoundException();
     const { rowCount } = await this.database.pool.query('DELETE FROM saved_addresses WHERE id = $1 AND customer_id = $2', [id, customerId]);
     if (!rowCount) throw new NotFoundException();
     return { deleted: true };
   }
 
-  @Post('auth/profile')
-  @Header('Cache-Control', 'no-store')
-  async completeProfile(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
-    @Body() input: Input) {
-    requireSameOrigin(origin);
-    const customer = await this.authenticatedCustomer(cookie);
-    if (!customer.profile_required) return { profileRequired: false };
-
-    const { fullName, email } = this.profileFields(input);
-    await this.database.pool.query(
-      'UPDATE customers SET full_name = $2, email = $3, profile_required = false WHERE id = $1 AND profile_required',
-      [customer.id, fullName, email || null],
-    );
-    return { profileRequired: false };
-  }
-
-  @Patch('auth/profile')
-  @Header('Cache-Control', 'no-store')
-  async editProfile(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
-    @Body() input: Input) {
-    requireSameOrigin(origin);
-    const customerId = await this.customer(cookie);
-    const { fullName, email } = this.profileFields(input);
-    const { rows } = await this.database.pool.query<{ fullName: string; email: string | null; phone: string }>(`
-      UPDATE customers SET full_name = $2, email = $3 WHERE id = $1
-      RETURNING full_name AS "fullName", email, phone
-    `, [customerId, fullName, email]);
-    return rows[0];
-  }
-
-  private profileFields(input: Input) {
-    const fullName = typeof input?.fullName === 'string' ? input.fullName.trim() : '';
-    const email = typeof input?.email === 'string' ? input.email.trim() : '';
-    if (fullName.length < 2 || fullName.length > 100 || !/\p{L}/u.test(fullName) || /[\u0000-\u001f\u007f]/.test(fullName)) {
-      throw new BadRequestException('INVALID_PROFILE_NAME');
-    }
-    if ((input?.email !== undefined && typeof input.email !== 'string') ||
-        (email && (email.length > 254 || !/^[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+$/.test(email)))) {
-      throw new BadRequestException('INVALID_PROFILE_EMAIL');
-    }
-    return { fullName, email: email || null };
-  }
-
-  @Post('auth/logout')
-  @Header('Cache-Control', 'no-store')
-  async logout(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
-    @Res({ passthrough: true }) response: CookieResponse) {
-    requireSameOrigin(origin);
-    const token = this.sessionToken(cookie);
-    if (token && /^[a-f0-9]{64}$/.test(token)) {
-      await this.database.pool.query('DELETE FROM customer_sessions WHERE token_hash = $1', [tokenHash(token)]);
-    }
-    response.cookie('bcarz_session', '', { httpOnly: true, sameSite: 'strict', secure: origin?.startsWith('https:'), path: '/', maxAge: 0 });
-    return { signedOut: true };
-  }
-
-  @Get('bookings')
-  @Header('Cache-Control', 'no-store')
-  async bookings(@Headers('cookie') cookie: string | undefined, @Query('before') before?: string) {
-    const customer = await this.customer(cookie);
-    if (before !== undefined && (typeof before !== 'string' || !uuid.test(before))) {
-      throw new BadRequestException('INVALID_BOOKING_CURSOR');
-    }
-    const { rows } = await this.database.pool.query(`
-      ${bookingRead}
-      WHERE booking.customer_id = $1 AND ($2::uuid IS NULL OR (booking.expires_at, booking.id) < (
-        SELECT cursor.expires_at, cursor.id FROM bookings cursor
-        WHERE cursor.id = $2 AND cursor.customer_id = $1
-      ))
-      ORDER BY booking.expires_at DESC, booking.id DESC LIMIT 25
-    `, [customer, before ?? null]);
-    return rows;
-  }
 
   @Get('booking-catalog')
   @Header('Cache-Control', 'public, max-age=60')
@@ -472,8 +242,12 @@ export class CheckoutController {
   async quote(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
     @Body() input: Input) {
     requireSameOrigin(origin);
-    const customerId = await this.customer(cookie);
+    const customerId = await this.identity.customer(cookie);
     if (!(await checkRateLimit(this.database.pool, 'quote', customerId, 30, 300))) throw new HttpException('QUOTE_RATE_LIMIT', 429);
+    const idempotencyKey = input?.idempotencyKey;
+    if (typeof idempotencyKey !== 'string' || !idempotencyKeyPattern.test(idempotencyKey)) {
+      throw new BadRequestException('INVALID_IDEMPOTENCY_KEY');
+    }
     const { service, pickup, destination, vehicleClass, at, returnAt, pickupLocation, dropoffLocation, pickupRegion, dropoffRegion } = input ?? {};
     if (![service, pickup, destination, vehicleClass].every(value => typeof value === 'string' && slug.test(value)) ||
         typeof at !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(at) ||
@@ -520,40 +294,42 @@ export class CheckoutController {
 
     const selectedPickupRegion = fromRegion ?? pickupArea;
     const selectedDropoffRegion = toRegion ?? dropoffArea;
-    const { rows } = await this.database.pool.query<{
-      id: string; expires_at: Date; cancellation_at: Date;
-      snapshot: { totalPaisa: string; advanceBps: number; rateVersion: number };
-    }>(`
-      INSERT INTO quotes (customer_id, rate_id, occupied_window, pickup_at, expires_at, cancellation_at, snapshot)
-      SELECT $1, id, tstzrange($6::timestamptz,
-        COALESCE($9::timestamptz, $6::timestamptz) + make_interval(mins => duration_minutes + turnaround_minutes), '[)'),
-        $6, LEAST(now() + interval '15 minutes', $6::timestamptz),
-        $6::timestamptz - make_interval(mins => cancellation_minutes),
-        jsonb_build_object('totalPaisa', total_paisa::text, 'advanceBps', advance_bps, 'rateVersion', version,
-          'pickupLocation', $7::jsonb, 'dropoffLocation', $8::jsonb, 'returnAt', $9::timestamptz)
-      FROM service_rates WHERE published AND service = $2 AND pickup_zone = $3
-        AND destination_zone = $4 AND vehicle_class = $5
-        AND ($9::timestamptz IS NULL OR $9::timestamptz >= $6::timestamptz + make_interval(mins => duration_minutes))
-      RETURNING id, expires_at, cancellation_at, snapshot
-    `, [customerId, service, pickup, destination, vehicleClass, at,
-      JSON.stringify(selectedPickupRegion ? { ...pickupStop, region: selectedPickupRegion.id,
-        regionName: { en: selectedPickupRegion.en, bn: selectedPickupRegion.bn } } : pickupStop),
-      JSON.stringify(selectedDropoffRegion ? { ...dropoffStop, region: selectedDropoffRegion.id,
-        regionName: { en: selectedDropoffRegion.en, bn: selectedDropoffRegion.bn } } : dropoffStop), returnAt ?? null]);
-    const quote = rows[0];
-    if (!quote && service === 'return') {
-      throw new BadRequestException('RETURN_TIME_OR_RATE_UNAVAILABLE');
-    }
-    if (!quote) throw new NotFoundException('RATE_UNAVAILABLE');
-    return { id: quote.id, expiresAt: quote.expires_at, cancellationAt: quote.cancellation_at,
-      farePaisa: splitFare(BigInt(quote.snapshot.totalPaisa), quote.snapshot.advanceBps) };
+    return withIdempotency(this.database.pool, customerId, 'quote', idempotencyKey, input, async () => {
+      const { rows } = await this.database.pool.query<{
+        id: string; expires_at: Date; cancellation_at: Date;
+        snapshot: { totalPaisa: string; advanceBps: number; rateVersion: number };
+      }>(`
+        INSERT INTO quotes (customer_id, rate_id, occupied_window, pickup_at, expires_at, cancellation_at, snapshot)
+        SELECT $1, id, tstzrange($6::timestamptz,
+          COALESCE($9::timestamptz, $6::timestamptz) + make_interval(mins => duration_minutes + turnaround_minutes), '[)'),
+          $6, LEAST(now() + interval '15 minutes', $6::timestamptz),
+          $6::timestamptz - make_interval(mins => cancellation_minutes),
+          jsonb_build_object('totalPaisa', total_paisa::text, 'advanceBps', advance_bps, 'rateVersion', version,
+            'pickupLocation', $7::jsonb, 'dropoffLocation', $8::jsonb, 'returnAt', $9::timestamptz)
+        FROM service_rates WHERE published AND service = $2 AND pickup_zone = $3
+          AND destination_zone = $4 AND vehicle_class = $5
+          AND ($9::timestamptz IS NULL OR $9::timestamptz >= $6::timestamptz + make_interval(mins => duration_minutes))
+        RETURNING id, expires_at, cancellation_at, snapshot
+      `, [customerId, service, pickup, destination, vehicleClass, at,
+        JSON.stringify(selectedPickupRegion ? { ...pickupStop, region: selectedPickupRegion.id,
+          regionName: { en: selectedPickupRegion.en, bn: selectedPickupRegion.bn } } : pickupStop),
+        JSON.stringify(selectedDropoffRegion ? { ...dropoffStop, region: selectedDropoffRegion.id,
+          regionName: { en: selectedDropoffRegion.en, bn: selectedDropoffRegion.bn } } : dropoffStop), returnAt ?? null]);
+      const quote = rows[0];
+      if (!quote && service === 'return') {
+        throw new BadRequestException('RETURN_TIME_OR_RATE_UNAVAILABLE');
+      }
+      if (!quote) throw new NotFoundException('RATE_UNAVAILABLE');
+      return { id: quote.id, expiresAt: quote.expires_at, cancellationAt: quote.cancellation_at,
+        farePaisa: splitFare(BigInt(quote.snapshot.totalPaisa), quote.snapshot.advanceBps) };
+    });
   }
 
   @Post('bookings')
   async hold(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
     @Body() input: Input) {
     requireSameOrigin(origin);
-    const customer = await this.customer(cookie);
+    const customer = await this.identity.customer(cookie);
     if (typeof input?.quoteId !== 'string' || !uuid.test(input.quoteId)) throw new BadRequestException('INVALID_QUOTE');
     try { return await reserveQuote(this.database.pool, customer, input.quoteId); }
     catch (error) {
@@ -568,7 +344,7 @@ export class CheckoutController {
   @Get('bookings/:id')
   @Header('Cache-Control', 'no-store')
   async booking(@Headers('cookie') cookie: string | undefined, @Param('id') id: string) {
-    const customer = await this.customer(cookie);
+    const customer = await this.identity.customer(cookie);
     if (!uuid.test(id)) throw new NotFoundException();
     const { rows } = await this.database.pool.query(`
       ${bookingRead}
@@ -578,10 +354,48 @@ export class CheckoutController {
     return rows[0];
   }
 
+  @Post('bookings/:id/changes')
+  async proposeChange(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
+    @Param('id') id: string, @Body() input: Input) {
+    requireSameOrigin(origin);
+    const customerId = await this.identity.customer(cookie);
+    if (!uuid.test(id)) throw new NotFoundException();
+    if (typeof input?.quoteId !== 'string' || !uuid.test(input.quoteId)) throw new BadRequestException('INVALID_QUOTE');
+    try {
+      return await proposeBookingChange(this.database.pool, customerId, id, input.quoteId);
+    } catch (error) {
+      if (error instanceof Error && error.message === 'BOOKING_NOT_FOUND') throw new NotFoundException(error.message);
+      if (error instanceof Error && error.message === 'QUOTE_NOT_FOUND') throw new NotFoundException(error.message);
+      if (error instanceof Error && ['QUOTE_EXPIRED', 'ROUTE_MISMATCH', 'CHANGE_PENDING'].includes(error.message)) {
+        throw new ConflictException(error.message);
+      }
+      throw error;
+    }
+  }
+
+  @Post('bookings/:id/changes/:changeId/acceptance')
+  async acceptChange(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
+    @Param('id') id: string, @Param('changeId') changeId: string) {
+    requireSameOrigin(origin);
+    const customerId = await this.identity.customer(cookie);
+    if (!uuid.test(id) || !uuid.test(changeId)) throw new NotFoundException();
+    try {
+      await acceptBookingChange(this.database.pool, customerId, id, changeId);
+    } catch (error) {
+      if (error instanceof Error && error.message === 'CHANGE_NOT_FOUND') throw new NotFoundException(error.message);
+      if (error instanceof Error && ['CHANGE_EXPIRED', 'QUOTE_EXPIRED', 'AVAILABILITY_CHANGED'].includes(error.message)) {
+        throw new ConflictException(error.message);
+      }
+      throw error;
+    }
+    const { rows } = await this.database.pool.query(`${bookingRead} WHERE booking.id = $1 AND booking.customer_id = $2`, [id, customerId]);
+    return rows[0];
+  }
+
   @Get('bookings/:id/assignment')
   @Header('Cache-Control', 'no-store')
   async assignment(@Headers('cookie') cookie: string | undefined, @Param('id') id: string) {
-    const customer = await this.customer(cookie);
+    const customer = await this.identity.customer(cookie);
     if (!uuid.test(id)) throw new NotFoundException();
     const { rows } = await this.database.pool.query<{
       kind: 'driver' | 'vehicle'; vehicle_class: string | null;
@@ -617,7 +431,7 @@ export class CheckoutController {
   async openPayment(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
     @Param('id') id: string, @Body() input: Input) {
     requireSameOrigin(origin);
-    const customer = await this.authenticatedCustomer(cookie);
+    const customer = await this.identity.authenticatedCustomer(cookie);
     if (customer.profile_required) throw new ForbiddenException('PROFILE_REQUIRED');
     if (!uuid.test(id)) throw new NotFoundException();
     const method = input?.method;
@@ -664,7 +478,7 @@ export class CheckoutController {
   async cancel(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
     @Param('id') id: string) {
     requireSameOrigin(origin);
-    const customer = await this.customer(cookie);
+    const customer = await this.identity.customer(cookie);
     if (!uuid.test(id)) throw new NotFoundException();
     const client = await this.database.pool.connect();
     try {
@@ -691,7 +505,7 @@ export class CheckoutController {
           ON CONFLICT (booking_id) DO NOTHING
         )
         SELECT id, status FROM cancelled
-      `, [id, customer, this.demoEnabled() && !this.payments.enabled]);
+      `, [id, customer, this.identity.demoEnabled() && !this.payments.enabled]);
       await client.query('COMMIT');
       if (rows[0]) return rows[0];
     } catch (error) {
@@ -708,10 +522,10 @@ export class CheckoutController {
   @Post('bookings/:id/demo-payment')
   async demoPayment(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
     @Param('id') id: string) {
-    this.requireDemo();
+    this.identity.requireDemo();
     if (this.payments.enabled) throw new NotFoundException();
     requireSameOrigin(origin);
-    const customer = await this.customer(cookie);
+    const customer = await this.identity.customer(cookie);
     if (!uuid.test(id)) throw new NotFoundException();
     const { rows } = await this.database.pool.query(`
       WITH held AS (

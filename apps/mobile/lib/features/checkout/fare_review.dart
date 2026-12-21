@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../api/api_client.dart';
 import '../../format/dates.dart';
@@ -36,6 +37,8 @@ class _FareReviewState extends ConsumerState<FareReview> {
   bool _pending = false;
   String? _quoteError;
   String? _bookingError;
+  String? _quoteRequestKey;
+  String? _quoteRequestPayload;
 
   @override
   void initState() {
@@ -75,6 +78,12 @@ class _FareReviewState extends ConsumerState<FareReview> {
         if (returnAt == null) throw ApiError(400, 'INVALID_RETURN_TIME');
         body['returnAt'] = returnAt;
       }
+      final payload = body.toString();
+      if (_quoteRequestPayload != payload || _quoteRequestKey == null) {
+        _quoteRequestKey = const Uuid().v4();
+        _quoteRequestPayload = payload;
+      }
+      body['idempotencyKey'] = _quoteRequestKey;
       final json = await client.post('quotes', body: body) as Map<String, dynamic>;
       if (!mounted) return;
       setState(() => _quote = Quote.fromJson(json));
