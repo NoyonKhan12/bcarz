@@ -30,7 +30,7 @@ type Assignment = {
 };
 type TripEvent = {
   id: string; eventType: string; occurredAt: string; odometer: number | null; severity: string | null;
-  notes: string | null; driverName: string | null;
+  notes: string | null; driverName: string | null; resolvedAt: string | null; resolvedBy: string | null;
 };
 
 const uuidPattern = /^[a-f0-9-]{36}$/i;
@@ -165,7 +165,7 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
     {tripEvents.length > 0 && <>
       <h2>Trip events</h2>
       <div className="data-card"><table className="data-table">
-        <thead><tr><th>Event</th><th>Driver</th><th>Occurred (Dhaka)</th><th>Odometer</th><th>Notes</th></tr></thead>
+        <thead><tr><th>Event</th><th>Driver</th><th>Occurred (Dhaka)</th><th>Odometer</th><th>Notes</th><th>Incident</th></tr></thead>
         <tbody>
           {tripEvents.map(row => <tr key={row.id}>
             <td>{row.eventType}{row.severity && ` (${row.severity})`}</td>
@@ -173,6 +173,10 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
             <td>{dhaka(row.occurredAt)}</td>
             <td className="num">{row.odometer ?? '—'}</td>
             <td>{row.notes ?? '—'}</td>
+            <td>{row.eventType !== 'INCIDENT' ? '—' : row.resolvedAt
+              ? <span className="pill applied">Resolved by {row.resolvedBy ?? 'staff'} · {dhaka(row.resolvedAt)}</span>
+              : <ActionButton path={`ops/bookings/${booking.id}/trip-events/${row.id}/resolution`}
+                  label="Mark resolved" busyLabel="Resolving…" confirm="Mark this incident as resolved?" />}</td>
           </tr>)}
         </tbody>
       </table></div>

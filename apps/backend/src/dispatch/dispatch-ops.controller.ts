@@ -3,7 +3,7 @@ import { Database } from '../database.js';
 import { Staff } from '../identity/staff.js';
 import { recordAudit } from '../identity/staff-auth.js';
 import { requireSameOrigin } from '../identity/same-origin.js';
-import { substituteDriver } from './assignment.js';
+import { resolveIncident, substituteDriver } from './assignment.js';
 
 type Input = Record<string, unknown>;
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -56,12 +56,30 @@ export class DispatchOpsController {
     if (!uuid.test(id)) throw new NotFoundException();
     const { rows } = await this.database.pool.query(`
       SELECT event.id, event.event_type AS "eventType", event.occurred_at AS "occurredAt",
-        event.odometer, event.severity, event.notes, driver.name AS "driverName"
+        event.odometer, event.severity, event.notes, driver.name AS "driverName",
+        event.resolved_at AS "resolvedAt", resolver.full_name AS "resolvedBy"
       FROM trip_events event
       LEFT JOIN driver_profiles driver ON driver.resource_id = event.resource_id
+      LEFT JOIN staff_users resolver ON resolver.id = event.resolved_by
       WHERE event.booking_id = $1
       ORDER BY event.occurred_at
     `, [id]);
     return rows;
+  }
+
+  @Post(':id/trip-events/:eventId/resolution')
+  async resolveTripIncident(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
+    @Param('id') id: string, @Param('eventId') eventId: string) {
+    requireSameOrigin(origin);
+    const staff = await this.staffAuth.authenticate(cookie);
+    if (!uuid.test(id) || !uuid.test(eventId)) throw new NotFoundException();
+    try {
+      await resolveIncident(this.database.pool, id, eventId, staff.id);
+    } catch (error) {
+      if (error instanceof Error && error.message === 'INCIDENT_NOT_FOUND') throw new NotFoundException(error.message);
+      throw error;
+    }
+    await recordAudit(this.database.pool, staff, 'incident.resolved', 'trip_event', eventId, { bookingId: id });
+    return { id: eventId, resolved: true };
   }
 }

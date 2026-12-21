@@ -187,3 +187,49 @@ test('a decline frees the booking for dispatcher substitution to a different dri
   assert.equal(activeDriverReservation.length, 1);
   assert.equal(activeDriverReservation[0]!.resource_id, newDriver!.id);
 });
+
+test('ops staff can resolve a reported incident, and only once', async () => {
+  const { booking, driverId } = await bookASeat();
+  const phone = await setDriverProfile(driverId);
+  const cookie = await driverCookie(driverId, phone);
+  await request(app.getHttpServer()).post(`/v1/driver/jobs/${booking.id}/events`).set('Origin', ORIGIN).set('Cookie', cookie).send({ action: 'ACCEPT' });
+
+  const incident = await request(app.getHttpServer()).post(`/v1/driver/jobs/${booking.id}/events`)
+    .set('Origin', ORIGIN).set('Cookie', cookie)
+    .send({ action: 'INCIDENT', clientEventId: randomUUID(), severity: 'HIGH', notes: 'Flat tyre' });
+  assert.equal(incident.status, 201);
+
+  const staff = await staffCookie();
+  const { rows: [tripEvent] } = await pool.query<{ id: string }>(
+    "SELECT id FROM trip_events WHERE booking_id = $1 AND event_type = 'INCIDENT'", [booking.id],
+  );
+
+  const resolve = await request(app.getHttpServer())
+    .post(`/v1/ops/bookings/${booking.id}/trip-events/${tripEvent!.id}/resolution`).set('Origin', ORIGIN).set('Cookie', staff).send({});
+  assert.equal(resolve.status, 201);
+
+  const listed = await request(app.getHttpServer()).get(`/v1/ops/bookings/${booking.id}/trip-events`).set('Cookie', staff);
+  const resolved = listed.body.find((row: { id: string }) => row.id === tripEvent!.id);
+  assert.ok(resolved.resolvedAt);
+
+  const again = await request(app.getHttpServer())
+    .post(`/v1/ops/bookings/${booking.id}/trip-events/${tripEvent!.id}/resolution`).set('Origin', ORIGIN).set('Cookie', staff).send({});
+  assert.equal(again.status, 404);
+});
+
+test('rejects resolving a non-incident trip event', async () => {
+  const { booking, driverId } = await bookASeat();
+  const phone = await setDriverProfile(driverId);
+  const cookie = await driverCookie(driverId, phone);
+  await request(app.getHttpServer()).post(`/v1/driver/jobs/${booking.id}/events`).set('Origin', ORIGIN).set('Cookie', cookie).send({ action: 'ACCEPT' });
+  await request(app.getHttpServer()).post(`/v1/driver/jobs/${booking.id}/events`)
+    .set('Origin', ORIGIN).set('Cookie', cookie).send({ action: 'ARRIVED', clientEventId: randomUUID() });
+
+  const staff = await staffCookie();
+  const { rows: [tripEvent] } = await pool.query<{ id: string }>(
+    "SELECT id FROM trip_events WHERE booking_id = $1 AND event_type = 'ARRIVED'", [booking.id],
+  );
+  const resolve = await request(app.getHttpServer())
+    .post(`/v1/ops/bookings/${booking.id}/trip-events/${tripEvent!.id}/resolution`).set('Origin', ORIGIN).set('Cookie', staff).send({});
+  assert.equal(resolve.status, 404);
+});

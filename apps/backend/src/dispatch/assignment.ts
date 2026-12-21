@@ -149,6 +149,16 @@ export async function recordTripEvent(pool: Pool, driverResourceId: string, book
   }
 }
 
+/** Marks a reported incident resolved; rejects a non-incident event or one already resolved. */
+export async function resolveIncident(pool: Pool, bookingId: string, tripEventId: string, staffId: string): Promise<void> {
+  const { rows } = await pool.query(`
+    UPDATE trip_events SET resolved_at = now(), resolved_by = $3
+    WHERE id = $2 AND booking_id = $1 AND event_type = 'INCIDENT' AND resolved_at IS NULL
+    RETURNING id
+  `, [bookingId, tripEventId, staffId]);
+  if (!rows[0]) throw new Error('INCIDENT_NOT_FOUND');
+}
+
 export async function driverJobs(pool: Pool, driverResourceId: string) {
   const { rows } = await pool.query(`
     SELECT booking.id, 'BC-' || booking.booking_number AS "bookingCode",
