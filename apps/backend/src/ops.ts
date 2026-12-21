@@ -497,11 +497,15 @@ export class OpsConsoleController {
     const client = await this.database.pool.connect();
     try {
       await client.query('BEGIN');
+      const { rows: before } = await client.query<{ enabled: boolean }>(
+        'SELECT enabled FROM staff_users WHERE id = $1 FOR UPDATE', [id]);
+      if (!before[0]) throw new NotFoundException();
       const { rows } = await client.query<{ id: string; email: string; enabled: boolean }>(
         'UPDATE staff_users SET enabled = $2 WHERE id = $1 RETURNING id, email, enabled', [id, enabled]);
       if (!rows[0]) throw new NotFoundException();
       if (!enabled) await client.query('DELETE FROM staff_sessions WHERE staff_id = $1', [id]);
-      await recordAudit(client, staff, 'staff.updated', 'staff_user', id, { enabled });
+      await recordAudit(client, staff, 'staff.updated', 'staff_user', id,
+        { before: { enabled: before[0].enabled }, after: { enabled: rows[0].enabled } });
       await client.query('COMMIT');
       return rows[0];
     } catch (error) {

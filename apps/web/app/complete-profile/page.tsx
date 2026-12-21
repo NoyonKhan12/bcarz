@@ -39,7 +39,7 @@ export default function CompleteProfile() {
     setPending(true);
     setError('');
     try {
-      await api('auth/profile', { body: { fullName: fields.get('fullName'), email: fields.get('email') } });
+      await api('auth/profile', { body: { fullName: fields.get('fullName'), email: fields.get('email'), language: bn ? 'bn' : 'en' } });
       window.location.replace('/');
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 401) {

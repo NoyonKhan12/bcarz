@@ -4,6 +4,7 @@ import { readAuthCookie, tokenHash } from './customer-session.js';
 
 export type AuthenticatedCustomer = {
   id: string; profile_required: boolean; full_name: string | null; phone_hint: string; phone: string; email: string | null;
+  preferred_language: string;
 };
 
 /** Shared by every controller that needs to resolve the signed-in customer from their session cookie. */
@@ -30,7 +31,7 @@ export class CustomerIdentity {
     if (!token || !/^[a-f0-9]{64}$/.test(token)) throw new UnauthorizedException();
     const { rows } = await this.database.pool.query<AuthenticatedCustomer>(`
       SELECT customer.id, customer.profile_required, customer.full_name, customer.phone, customer.email,
-        '+880 •••• ' || right(customer.phone, 4) AS phone_hint
+        customer.preferred_language, '+880 •••• ' || right(customer.phone, 4) AS phone_hint
       FROM customer_sessions session
       JOIN customers customer ON customer.id = session.customer_id
       WHERE session.token_hash = $1 AND session.expires_at > now() AND session.verified_by = $2

@@ -15,7 +15,7 @@ type AccountScreenProps = { session: CustomerSession } & (
 
 export function AccountScreen(props: AccountScreenProps) {
   const { session, section } = props;
-  const [language, setLanguage] = useState<'en' | 'bn'>('en');
+  const [language, setLanguage] = useState<'en' | 'bn'>(props.section === 'profile' ? props.profile.language : 'en');
   const [currentProfile, setCurrentProfile] = useState(props.section === 'profile' ? props.profile : undefined);
   const [signingOut, setSigningOut] = useState(false);
   const [logoutError, setLogoutError] = useState(false);
@@ -101,7 +101,7 @@ function ProfileDetailsPanel({ profile, language, onSaved }: {
     setError('');
     try {
       const updated = await api<ProfileDetails>('auth/profile', {
-        method: 'PATCH', body: { fullName: fields.get('fullName'), email: fields.get('email') },
+        method: 'PATCH', body: { fullName: fields.get('fullName'), email: fields.get('email'), language },
       });
       onSaved(updated);
       restoreEditFocus.current = true;

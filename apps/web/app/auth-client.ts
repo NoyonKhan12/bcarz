@@ -1,4 +1,4 @@
-export type CustomerSession = { verified: true; demo: boolean; onlinePayments: boolean; phoneHint: string; profileRequired: boolean; fullName: string | null };
+export type CustomerSession = { verified: true; demo: boolean; onlinePayments: boolean; phoneHint: string; profileRequired: boolean; fullName: string | null; language: 'en' | 'bn' };
 export const bookingDraftKey = 'bcarz-booking-draft';
 
 export class ApiError extends Error {

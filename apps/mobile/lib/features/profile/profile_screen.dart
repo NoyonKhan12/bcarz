@@ -76,6 +76,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   Future<void> _save() async {
     if (_pending) return;
+    final language = LanguageProvider.of(context);
     setState(() {
       _pending = true;
       _error = null;
@@ -85,6 +86,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       final json = await client.patch('auth/profile', {
         'fullName': _name.text.trim(),
         if (_email.text.trim().isNotEmpty) 'email': _email.text.trim(),
+        'language': language == AppLanguage.bn ? 'bn' : 'en',
       }) as Map<String, dynamic>;
       if (!mounted) return;
       setState(() {

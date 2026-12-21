@@ -113,13 +113,18 @@ export class CatalogController {
     const eligibleUntil = input?.eligibleUntil === undefined ? undefined : this.eligibleUntil(input.eligibleUntil);
     if (enabled !== undefined && typeof enabled !== 'boolean') throw new BadRequestException('INVALID_FLEET_INPUT');
     if (enabled === undefined && eligibleUntil === undefined) throw new BadRequestException('INVALID_FLEET_INPUT');
+    const { rows: before } = await this.database.pool.query<{ enabled: boolean; eligible_until: string | null }>(
+      'SELECT enabled, eligible_until FROM resources WHERE id = $1', [id]);
+    if (!before[0]) throw new NotFoundException();
     const { rows } = await this.database.pool.query(`
       UPDATE resources SET enabled = COALESCE($2, enabled), eligible_until = COALESCE($3::timestamptz, eligible_until)
       WHERE id = $1 RETURNING id, kind, branch, vehicle_class, eligible_until, enabled
     `, [id, typeof enabled === 'boolean' ? enabled : null, eligibleUntil ?? null]);
     if (!rows[0]) throw new NotFoundException();
-    await recordAudit(this.database.pool, staff, 'fleet.updated', 'resource', id,
-      { enabled: rows[0].enabled, eligibleUntil: rows[0].eligible_until });
+    await recordAudit(this.database.pool, staff, 'fleet.updated', 'resource', id, {
+      before: { enabled: before[0].enabled, eligibleUntil: before[0].eligible_until },
+      after: { enabled: rows[0].enabled, eligibleUntil: rows[0].eligible_until },
+    });
     return rows[0];
   }
 

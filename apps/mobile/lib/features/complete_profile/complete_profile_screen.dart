@@ -29,7 +29,7 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  Future<void> _submit(AppLanguage language) async {
     if (_pending) return;
     setState(() {
       _pending = true;
@@ -40,16 +40,18 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
       final controller = ref.read(sessionProvider.notifier);
       final fullName = _name.text.trim();
       final enteredEmail = _email.text.trim();
+      final languageCode = language == AppLanguage.bn ? 'bn' : 'en';
       final client = await ref.read(apiClientProvider.future);
       if (session?.profileRequired == false) {
         final email = enteredEmail.isNotEmpty ? enteredEmail : CustomerProfile.fromJson(
           await client.get('auth/profile') as Map<String, dynamic>,
         ).email;
-        await client.patch('auth/profile', {'fullName': fullName, 'email': email ?? ''});
+        await client.patch('auth/profile', {'fullName': fullName, 'email': email ?? '', 'language': languageCode});
       } else {
         await client.post('auth/profile', body: {
           'fullName': fullName,
           if (enteredEmail.isNotEmpty) 'email': enteredEmail,
+          'language': languageCode,
         });
       }
       await controller.refresh();
@@ -136,7 +138,7 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
                 ),
                 const SizedBox(height: 20),
                 FilledButton(
-                  onPressed: _pending ? null : _submit,
+                  onPressed: _pending ? null : () => _submit(language),
                   child: Text(_pending
                       ? t('Please wait…', 'অপেক্ষা করুন…')
                       : t('Save profile and continue', 'প্রোফাইল সংরক্ষণ করে এগিয়ে যান')),

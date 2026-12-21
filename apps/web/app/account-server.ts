@@ -2,7 +2,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { CustomerSession } from './auth-client';
 
-export type ProfileDetails = { fullName: string | null; email: string | null; phone: string };
+export type ProfileDetails = { fullName: string | null; email: string | null; phone: string; language: 'en' | 'bn' };
 
 export async function accountData<T = CustomerSession>(
   intent: 'account' | 'profile',

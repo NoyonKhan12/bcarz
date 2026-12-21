@@ -146,6 +146,7 @@ export class CustomerAccountController {
       phoneHint: customer.phone_hint,
       profileRequired: customer.profile_required,
       fullName: customer.full_name,
+      language: customer.preferred_language,
     };
   }
 
@@ -154,7 +155,7 @@ export class CustomerAccountController {
   async profile(@Headers('cookie') cookie: string | undefined) {
     const customer = await this.identity.authenticatedCustomer(cookie);
     if (customer.profile_required) throw new ForbiddenException('PROFILE_REQUIRED');
-    return { fullName: customer.full_name, email: customer.email, phone: customer.phone };
+    return { fullName: customer.full_name, email: customer.email, phone: customer.phone, language: customer.preferred_language };
   }
 
   @Post('auth/profile')
@@ -165,10 +166,10 @@ export class CustomerAccountController {
     const customer = await this.identity.authenticatedCustomer(cookie);
     if (!customer.profile_required) return { profileRequired: false };
 
-    const { fullName, email } = this.profileFields(input);
+    const { fullName, email, language } = this.profileFields(input);
     await this.database.pool.query(
-      'UPDATE customers SET full_name = $2, email = $3, profile_required = false WHERE id = $1 AND profile_required',
-      [customer.id, fullName, email || null],
+      'UPDATE customers SET full_name = $2, email = $3, preferred_language = $4, profile_required = false WHERE id = $1 AND profile_required',
+      [customer.id, fullName, email || null, language],
     );
     return { profileRequired: false };
   }
@@ -179,17 +180,18 @@ export class CustomerAccountController {
     @Body() input: Input) {
     requireSameOrigin(origin);
     const customerId = await this.identity.customer(cookie);
-    const { fullName, email } = this.profileFields(input);
-    const { rows } = await this.database.pool.query<{ fullName: string; email: string | null; phone: string }>(`
-      UPDATE customers SET full_name = $2, email = $3 WHERE id = $1
-      RETURNING full_name AS "fullName", email, phone
-    `, [customerId, fullName, email]);
+    const { fullName, email, language } = this.profileFields(input);
+    const { rows } = await this.database.pool.query<{ fullName: string; email: string | null; phone: string; language: string }>(`
+      UPDATE customers SET full_name = $2, email = $3, preferred_language = $4 WHERE id = $1
+      RETURNING full_name AS "fullName", email, phone, preferred_language AS "language"
+    `, [customerId, fullName, email, language]);
     return rows[0];
   }
 
   private profileFields(input: Input) {
     const fullName = typeof input?.fullName === 'string' ? input.fullName.trim() : '';
     const email = typeof input?.email === 'string' ? input.email.trim() : '';
+    const language = input?.language === 'bn' ? 'bn' : 'en';
     if (fullName.length < 2 || fullName.length > 100 || !/\p{L}/u.test(fullName) || /\p{Cc}/u.test(fullName)) {
       throw new BadRequestException('INVALID_PROFILE_NAME');
     }
@@ -197,7 +199,7 @@ export class CustomerAccountController {
         (email && (email.length > 254 || !/^[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+$/.test(email)))) {
       throw new BadRequestException('INVALID_PROFILE_EMAIL');
     }
-    return { fullName, email: email || null };
+    return { fullName, email: email || null, language };
   }
 
   @Post('auth/logout')
