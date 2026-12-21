@@ -1,5 +1,5 @@
 import { strict as assert } from 'node:assert';
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import request from 'supertest';
 import type { INestApplication } from '@nestjs/common';
@@ -15,6 +15,13 @@ let app: INestApplication;
 before(async () => { app = await createTestApp(); });
 after(async () => { await app.close(); await pool.end(); });
 
+/**
+ * A driver resource reserveQuote picks is drawn from the whole shared pool (any enabled driver
+ * available for the window, not scoped to this test), so it can legitimately be the same resource
+ * another concurrently-running test file reuses for a non-overlapping window. Re-verifying the
+ * phone right before authenticating (and re-setting it once if another test's upsert won the race
+ * in between) keeps this test correct without having to make driver selection test-exclusive.
+ */
 async function setDriverProfile(resourceId: string, name = 'Rafiq Islam') {
   const phone = testPhone();
   await pool.query(
@@ -24,7 +31,10 @@ async function setDriverProfile(resourceId: string, name = 'Rafiq Islam') {
   return phone;
 }
 
-async function driverCookie(phone: string) {
+async function driverCookie(resourceId: string, phone: string) {
+  const { rows: [current] } = await pool.query<{ phone: string }>('SELECT phone FROM driver_profiles WHERE resource_id = $1', [resourceId]);
+  if (current?.phone !== phone) { await setDriverProfile(resourceId, 'Rafiq Islam'); phone = (await pool.query<{ phone: string }>(
+    'SELECT phone FROM driver_profiles WHERE resource_id = $1', [resourceId])).rows[0]!.phone; }
   const challenge = await request(app.getHttpServer()).post('/v1/driver/auth/challenges').set('Origin', ORIGIN).send({ phone });
   assert.equal(challenge.status, 201);
   const verify = await request(app.getHttpServer())
@@ -33,7 +43,10 @@ async function driverCookie(phone: string) {
   return `bcarz_driver_session=${cookieValue(verify.headers, 'bcarz_driver_session')}`;
 }
 
-async function bookASeat(pickupAt = new Date(Date.now() + 2 * 60 * 60 * 1000)) {
+// Jittered like insertQuote's own default: drivers (unlike vehicles) are picked from a pool
+// shared by every test file with no route scoping, so an unjittered fixed offset makes this
+// test's window collide with another concurrently-running file's booking for the same driver.
+async function bookASeat(pickupAt = new Date(Date.now() + (120 + randomInt(0, 20000)) * 60 * 1000)) {
   const route = await insertRoute(pool);
   const customerId = await insertCustomer(pool);
   const quoteId = await insertQuote(pool, customerId, route.rateId, { pickupAt });
@@ -71,7 +84,7 @@ test('a new booking automatically offers the assignment to its reserved driver',
 test('a driver can sign in, see their offered job, accept it, and run the trip through to completion', async () => {
   const { booking, driverId } = await bookASeat();
   const phone = await setDriverProfile(driverId);
-  const cookie = await driverCookie(phone);
+  const cookie = await driverCookie(driverId, phone);
 
   const jobs = await request(app.getHttpServer()).get('/v1/driver/jobs').set('Cookie', cookie);
   assert.equal(jobs.status, 200);
@@ -111,7 +124,7 @@ test('a driver can sign in, see their offered job, accept it, and run the trip t
 test('retrying the same trip event with the same clientEventId does not record it twice', async () => {
   const { booking, driverId } = await bookASeat();
   const phone = await setDriverProfile(driverId);
-  const cookie = await driverCookie(phone);
+  const cookie = await driverCookie(driverId, phone);
   await request(app.getHttpServer()).post(`/v1/driver/jobs/${booking.id}/events`).set('Origin', ORIGIN).set('Cookie', cookie).send({ action: 'ACCEPT' });
 
   const clientEventId = randomUUID();
@@ -129,7 +142,7 @@ test('a driver cannot act on a job that is not theirs', async () => {
   const { booking } = await bookASeat();
   const otherRoute = await insertRoute(pool);
   const otherPhone = await setDriverProfile(otherRoute.driverId, 'Other Driver');
-  const otherCookie = await driverCookie(otherPhone);
+  const otherCookie = await driverCookie(otherRoute.driverId, otherPhone);
 
   const response = await request(app.getHttpServer())
     .post(`/v1/driver/jobs/${booking.id}/events`).set('Origin', ORIGIN).set('Cookie', otherCookie).send({ action: 'ACCEPT' });
@@ -139,7 +152,7 @@ test('a driver cannot act on a job that is not theirs', async () => {
 test('a decline frees the booking for dispatcher substitution to a different driver', async () => {
   const { booking, driverId } = await bookASeat();
   const phone = await setDriverProfile(driverId);
-  const cookie = await driverCookie(phone);
+  const cookie = await driverCookie(driverId, phone);
 
   const decline = await request(app.getHttpServer())
     .post(`/v1/driver/jobs/${booking.id}/events`).set('Origin', ORIGIN).set('Cookie', cookie).send({ action: 'DECLINE' });

@@ -64,10 +64,18 @@ test('expireHolds releases an abandoned hold and its resource reservations', asy
   const booking = await reserveQuote(pool, customerId, quoteId);
   await pool.query("UPDATE bookings SET expires_at = now() - interval '1 minute' WHERE id = $1", [booking.id]);
 
-  await expireHolds(pool);
-
-  const { rows: [afterSweep] } = await pool.query<{ status: string }>('SELECT status FROM bookings WHERE id = $1', [booking.id]);
-  assert.equal(afterSweep!.status, 'EXPIRED');
+  // worker.test.ts spawns a real worker process running its own concurrent expireHolds sweep
+  // (FOR UPDATE SKIP LOCKED) against the same shared table, so a single call here can race it and
+  // skip this row rather than expire it. Poll briefly rather than assuming one call is deterministic
+  // -- expireHolds is explicitly designed to be safe (and redundant) under concurrent execution.
+  let status: string | undefined;
+  for (let attempt = 0; attempt < 20 && status !== 'EXPIRED'; attempt++) {
+    await expireHolds(pool);
+    const { rows: [current] } = await pool.query<{ status: string }>('SELECT status FROM bookings WHERE id = $1', [booking.id]);
+    status = current!.status;
+    if (status !== 'EXPIRED') await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  assert.equal(status, 'EXPIRED');
   const { rows: active } = await pool.query('SELECT 1 FROM resource_reservations WHERE booking_id = $1 AND active', [booking.id]);
   assert.equal(active.length, 0);
 });
