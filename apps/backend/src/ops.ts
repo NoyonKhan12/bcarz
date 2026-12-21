@@ -26,17 +26,20 @@ const opsBookingRead = `
     quote.snapshot->'pickupLocation' AS pickup_location, quote.snapshot->'dropoffLocation' AS dropoff_location,
     quote.snapshot->>'returnAt' AS return_at, quote.snapshot->>'totalPaisa' AS total_paisa,
     round((quote.snapshot->>'totalPaisa')::numeric * (quote.snapshot->>'advanceBps')::numeric / 10000)::bigint::text AS advance_paisa,
-    collection.amount_paisa::text AS paid_paisa, collection.recorded_at AS paid_at,
+    collection.id AS collection_id, collection.amount_paisa::text AS paid_paisa, collection.recorded_at AS paid_at,
     EXISTS (SELECT 1 FROM payment_collections exception
       WHERE exception.obligation_id = advance.id AND exception.disposition <> 'APPLIED') AS payment_review,
-    refund.amount_paisa::text AS refunded_paisa
+    COALESCE(demo_refund.amount_paisa, real_refund.amount)::text AS refunded_paisa
   FROM bookings booking
   JOIN customers customer ON customer.id = booking.customer_id
   JOIN quotes quote ON quote.id = booking.quote_id
   JOIN service_rates rate ON rate.id = quote.rate_id
   LEFT JOIN payment_obligations advance ON advance.booking_id = booking.id AND advance.purpose = 'ADVANCE'
   LEFT JOIN payment_collections collection ON collection.obligation_id = advance.id AND collection.disposition = 'APPLIED'
-  LEFT JOIN demo_refunds refund ON refund.booking_id = booking.id
+  LEFT JOIN demo_refunds demo_refund ON demo_refund.booking_id = booking.id
+  LEFT JOIN LATERAL (
+    SELECT sum(r.amount_paisa) AS amount FROM refunds r WHERE r.collection_id = collection.id AND r.state = 'COMPLETED'
+  ) real_refund ON true
 `;
 
 const conflict = (error: unknown, code: string): never => {
@@ -218,9 +221,12 @@ export class OpsConsoleController {
         WHERE obligation.booking_id = $1
       `, [id]),
       this.database.pool.query(`
-        SELECT collection.disposition, collection.provider, collection.amount_paisa::text AS amount_paisa,
+        SELECT collection.id, collection.disposition, collection.provider, collection.amount_paisa::text AS amount_paisa,
           collection.currency, collection.validation_id, collection.bank_transaction_id,
-          collection.recorded_at AS "recordedAt"
+          collection.recorded_at AS "recordedAt",
+          (SELECT coalesce(json_agg(json_build_object(
+            'id', refund.id, 'amountPaisa', refund.amount_paisa::text, 'state', refund.state, 'reason', refund.reason
+          ) ORDER BY refund.created_at DESC), '[]') FROM refunds refund WHERE refund.collection_id = collection.id) AS refunds
         FROM payment_collections collection JOIN payment_obligations obligation ON obligation.id = collection.obligation_id
         WHERE obligation.booking_id = $1 ORDER BY collection.recorded_at DESC
       `, [id]),

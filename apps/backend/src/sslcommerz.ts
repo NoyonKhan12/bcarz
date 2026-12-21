@@ -1,4 +1,4 @@
-import type { HostedPaymentMethod, PaymentGateway, VerifiedPayment } from './payment-gateway.js';
+import type { HostedPaymentMethod, PaymentGateway, RefundResult, VerifiedPayment } from './payment-gateway.js';
 
 type Data = Record<string, unknown>;
 type Config = { mode: 'sandbox' | 'live'; storeId: string; password: string; callbackOrigin: string };
@@ -151,5 +151,27 @@ export class SslcommerzGateway implements PaymentGateway {
       verified.push(payment);
     }
     return verified;
+  }
+
+  // SSLCOMMERZ v4 refund endpoints; response field names must be re-verified against a live
+  // sandbox before going live, like every other provider integration point in this codebase --
+  // parsing here is deliberately strict and fails safe (treats anything unexpected as FAILED/
+  // unavailable) rather than guessing optimistically about an unconfirmed field.
+  async requestRefund({ bankTransactionId, amountPaisa, reason }: Parameters<PaymentGateway['requestRefund']>[0]): Promise<RefundResult> {
+    const data = await this.request('/validator/api/refundAPI.php', {
+      bank_tran_id: bankTransactionId, refund_amount: formatPaisa(amountPaisa),
+      refund_remarks: Array.from(reason).slice(0, 255).join(''), format: 'json',
+    }, AbortSignal.timeout(15000), 'POST');
+    if (typeof data.refund_ref_id !== 'string' || !providerValue.test(data.refund_ref_id)) {
+      throw new Error('PAYMENT_GATEWAY_UNAVAILABLE');
+    }
+    return { providerRefundRef: data.refund_ref_id, status: data.status === 'success' ? 'PROCESSING' : 'FAILED' };
+  }
+
+  async findRefund(providerRefundRef: string): Promise<RefundResult> {
+    const data = await this.request('/validator/api/refundQueryAPI.php',
+      { refund_ref_id: providerRefundRef, format: 'json' }, AbortSignal.timeout(15000));
+    const status = data.status === 'completed' ? 'COMPLETED' : data.status === 'processing' ? 'PROCESSING' : 'FAILED';
+    return { providerRefundRef, status };
   }
 }

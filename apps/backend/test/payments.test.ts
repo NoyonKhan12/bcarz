@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { strict as assert } from 'node:assert';
 import { after, test } from 'node:test';
 import { Payments } from '../src/payments.js';
-import type { PaymentGateway, VerifiedPayment } from '../src/payment-gateway.js';
+import type { PaymentGateway, RefundResult, VerifiedPayment } from '../src/payment-gateway.js';
 import { reserveQuote } from '../src/reservations.js';
 import { insertCustomer, insertQuote, insertRoute, testPool } from './support/fixtures.js';
 
@@ -23,6 +23,14 @@ class FakeGateway implements PaymentGateway {
   async findPayments(transactionRef: string): Promise<VerifiedPayment[]> {
     const payment = this.nextPayment(transactionRef);
     return payment ? [payment] : [];
+  }
+
+  async requestRefund(): Promise<RefundResult> {
+    return { providerRefundRef: 'unused-in-these-tests', status: 'COMPLETED' };
+  }
+
+  async findRefund(providerRefundRef: string): Promise<RefundResult> {
+    return { providerRefundRef, status: 'COMPLETED' };
   }
 }
 

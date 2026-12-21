@@ -25,6 +25,7 @@ export class Payments {
     this.timer = setInterval(() => {
       if (this.working) return;
       this.working = this.reconcileBatch()
+        .then(() => this.processRefundBatch())
         .catch(() => console.error('Payment reconciliation could not claim work'))
         .finally(() => { this.working = undefined; });
     }, 5000);
@@ -225,5 +226,77 @@ export class Payments {
     } finally {
       client.release();
     }
+  }
+
+  /**
+   * Creating a refund through the finance-gated endpoint is itself the approval step for pilot
+   * scope. Reserves the refundable amount under a lock (the partial unique index on
+   * collection_id) so the same collection can't be refunded twice in parallel.
+   */
+  async createRefund(collectionId: string, staffId: string, requestedAmountPaisa: bigint | undefined, reason: string) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const { rows: [collection] } = await client.query<{ obligation_id: string; amount_paisa: string }>(`
+        SELECT obligation_id, amount_paisa::text FROM payment_collections WHERE id = $1 AND disposition = 'APPLIED' FOR UPDATE
+      `, [collectionId]);
+      if (!collection) throw new PaymentError(404, 'COLLECTION_NOT_FOUND');
+      const collectedAmount = BigInt(collection.amount_paisa);
+      const amountPaisa = requestedAmountPaisa ?? collectedAmount;
+      if (amountPaisa <= 0n || amountPaisa > collectedAmount) throw new PaymentError(400, 'INVALID_REFUND_AMOUNT');
+      const { rows: [refund] } = await client.query<{ id: string; state: string }>(`
+        INSERT INTO refunds (obligation_id, collection_id, amount_paisa, reason, requested_by)
+        VALUES ($1, $2, $3, $4, $5) RETURNING id, state
+      `, [collection.obligation_id, collectionId, amountPaisa.toString(), reason, staffId]);
+      await client.query('COMMIT');
+      return refund;
+    } catch (error) {
+      await client.query('ROLLBACK');
+      if (typeof error === 'object' && error !== null && 'code' in error && error.code === '23505') {
+        throw new PaymentError(409, 'REFUND_ALREADY_PENDING');
+      }
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async processRefundBatch() {
+    const gateway = this.gateway;
+    if (!gateway) return;
+    const { rows: toInitiate } = await this.pool.query<{ id: string; bank_transaction_id: string; amount_paisa: string; reason: string }>(`
+      SELECT refund.id, collection.bank_transaction_id, refund.amount_paisa::text, refund.reason
+      FROM refunds refund JOIN payment_collections collection ON collection.id = refund.collection_id
+      WHERE refund.state = 'APPROVED' AND collection.provider = $1 AND collection.merchant_scope = $2
+      ORDER BY refund.created_at LIMIT 5 FOR UPDATE OF refund SKIP LOCKED
+    `, [gateway.provider, gateway.merchantScope]);
+    await Promise.allSettled(toInitiate.map(async refund => {
+      try {
+        const result = await gateway.requestRefund({
+          bankTransactionId: refund.bank_transaction_id, amountPaisa: BigInt(refund.amount_paisa), reason: refund.reason,
+        });
+        await this.pool.query('UPDATE refunds SET state = $2, provider_refund_ref = $3, updated_at = now() WHERE id = $1',
+          [refund.id, result.status === 'FAILED' ? 'FAILED' : 'PROCESSING', result.providerRefundRef]);
+      } catch {
+        console.warn('Refund initiation will retry', refund.id);
+      }
+    }));
+
+    const { rows: toPoll } = await this.pool.query<{ id: string; provider_refund_ref: string }>(`
+      SELECT refund.id, refund.provider_refund_ref FROM refunds refund
+      JOIN payment_collections collection ON collection.id = refund.collection_id
+      WHERE refund.state = 'PROCESSING' AND collection.provider = $1 AND collection.merchant_scope = $2
+      ORDER BY refund.updated_at LIMIT 5 FOR UPDATE OF refund SKIP LOCKED
+    `, [gateway.provider, gateway.merchantScope]);
+    await Promise.allSettled(toPoll.map(async refund => {
+      try {
+        const result = await gateway.findRefund(refund.provider_refund_ref);
+        if (result.status !== 'PROCESSING') {
+          await this.pool.query('UPDATE refunds SET state = $2, updated_at = now() WHERE id = $1', [refund.id, result.status]);
+        }
+      } catch {
+        console.warn('Refund status check will retry', refund.id);
+      }
+    }));
   }
 }

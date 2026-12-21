@@ -1,6 +1,7 @@
 import { BadRequestException, Controller, Get, Module, Query } from '@nestjs/common';
 import { Database } from './database.js';
 import { DatabaseModule } from './database.module.js';
+import { BillingModule } from './billing/billing.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { CheckoutController } from './checkout.js';
 import { retiredBookingVehicleClass, splitFare } from './domain.js';
@@ -60,7 +61,7 @@ class AvailabilityController {
 }
 
 @Module({
-  imports: [DatabaseModule, IdentityModule, CatalogModule, DispatchModule],
+  imports: [DatabaseModule, IdentityModule, CatalogModule, DispatchModule, BillingModule],
   controllers: [AvailabilityController, CheckoutController, OpsConsoleController],
   providers: [JobScheduler],
 })

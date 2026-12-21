@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import { ActionButton } from '../../../console-client';
 import { consoleGet } from '../../../console-server';
 import { bookingServiceLabel, dhaka, shortId, statusClass, statusLabel, taka } from '../../../format';
+import { RefundForm } from './refund-form';
 
 export const metadata = { title: 'Booking | bCarz console' };
 
@@ -17,8 +18,9 @@ type Booking = {
   reservations: { resource_type: string; resource_id: string; occupied_window: [string, string]; vehicle_class: string | null; enabled: boolean | null }[];
   obligations: { id: string; purpose: string; amount_paisa: string; currency: string; attempt_id: string | null;
     provider?: string; transactionRef?: string | null; checkout_url?: string | null; nextCheckAt?: string | null }[];
-  collections: { disposition: string; provider: string; amount_paisa: string; currency: string;
-    validation_id: string; bank_transaction_id: string; recordedAt: string }[];
+  collections: { id: string; disposition: string; provider: string; amount_paisa: string; currency: string;
+    validation_id: string; bank_transaction_id: string; recordedAt: string;
+    refunds: { id: string; amountPaisa: string; state: string; reason: string }[] }[];
   demoPayment: { amount_paisa: string; createdAt: string; refunded_paisa: string | null; refundedAt: string | null } | null;
 };
 
@@ -118,13 +120,14 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
         </tbody>
       </table></div>}
       {booking.collections.length > 0 && <div className="data-card"><table className="data-table">
-        <thead><tr><th>Collection</th><th className="num">Amount</th><th>Reference</th><th>Recorded (Dhaka)</th></tr></thead>
+        <thead><tr><th>Collection</th><th className="num">Amount</th><th>Reference</th><th>Recorded (Dhaka)</th><th>Refund</th></tr></thead>
         <tbody>
           {booking.collections.map(row => <tr key={row.validation_id}>
             <td><span className={statusClass(row.disposition)}>{statusLabel(row.disposition)}</span></td>
             <td className="num">{taka(row.amount_paisa)} {row.currency}</td>
             <td className="mono">{row.bank_transaction_id}</td>
             <td>{dhaka(row.recordedAt)}</td>
+            <td>{row.disposition === 'APPLIED' && <RefundForm collectionId={row.id} refunds={row.refunds} />}</td>
           </tr>)}
         </tbody>
       </table></div>}

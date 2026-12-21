@@ -120,7 +120,25 @@ export async function recordTripEvent(pool: Pool, driverResourceId: string, book
     if (input.eventType === 'STARTED') {
       await client.query("UPDATE bookings SET status = 'IN_PROGRESS' WHERE id = $1 AND status = 'CONFIRMED'", [bookingId]);
     } else if (input.eventType === 'ENDED') {
-      await client.query("UPDATE bookings SET status = 'COMPLETED' WHERE id = $1 AND status = 'IN_PROGRESS'", [bookingId]);
+      const { rowCount } = await client.query("UPDATE bookings SET status = 'COMPLETED' WHERE id = $1 AND status = 'IN_PROGRESS'", [bookingId]);
+      // Record-keeping only for pilot scope: this creates the BALANCE obligation so finance/ops
+      // can see what remains due, without yet building the customer-facing online balance payment.
+      if (rowCount) {
+        await client.query(`
+          INSERT INTO payment_obligations (booking_id, purpose, amount_paisa, currency)
+          SELECT booking.id, 'BALANCE',
+            round((quote.snapshot->>'totalPaisa')::numeric) - COALESCE(advance.collected, 0), 'BDT'
+          FROM bookings booking JOIN quotes quote ON quote.id = booking.quote_id
+          LEFT JOIN LATERAL (
+            SELECT sum(collection.amount_paisa) AS collected FROM payment_obligations obligation
+            JOIN payment_collections collection ON collection.obligation_id = obligation.id AND collection.disposition = 'APPLIED'
+            WHERE obligation.booking_id = booking.id AND obligation.purpose = 'ADVANCE'
+          ) advance ON true
+          WHERE booking.id = $1
+            AND round((quote.snapshot->>'totalPaisa')::numeric) - COALESCE(advance.collected, 0) > 0
+          ON CONFLICT (booking_id, purpose) DO NOTHING
+        `, [bookingId]);
+      }
     }
     await client.query('COMMIT');
   } catch (error) {

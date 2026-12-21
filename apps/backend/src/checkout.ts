@@ -32,13 +32,18 @@ const bookingRead = `
     collection.amount_paisa::text AS paid_paisa, collection.recorded_at AS paid_at,
     EXISTS (SELECT 1 FROM payment_collections exception
       WHERE exception.obligation_id = advance.id AND exception.disposition <> 'APPLIED') AS payment_review,
-    refund.amount_paisa::text AS refunded_paisa, refund.created_at AS refunded_at
+    COALESCE(demo_refund.amount_paisa, real_refund.amount)::text AS refunded_paisa,
+    COALESCE(demo_refund.created_at, real_refund.at) AS refunded_at
   FROM bookings booking
   JOIN quotes quote ON quote.id = booking.quote_id
   JOIN service_rates rate ON rate.id = quote.rate_id
   LEFT JOIN payment_obligations advance ON advance.booking_id = booking.id AND advance.purpose = 'ADVANCE'
   LEFT JOIN payment_collections collection ON collection.obligation_id = advance.id AND collection.disposition = 'APPLIED'
-  LEFT JOIN demo_refunds refund ON refund.booking_id = booking.id
+  LEFT JOIN demo_refunds demo_refund ON demo_refund.booking_id = booking.id
+  LEFT JOIN LATERAL (
+    SELECT sum(r.amount_paisa) AS amount, max(r.updated_at) AS at FROM refunds r
+    WHERE r.collection_id = collection.id AND r.state = 'COMPLETED'
+  ) real_refund ON true
 `;
 
 @Controller()
