@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: bcarz
+          POSTGRES_USER: bcarz
+          POSTGRES_PASSWORD: local-bcarz
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U bcarz -d bcarz"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+    env:
+      DATABASE_URL: postgresql://bcarz:local-bcarz@localhost:55432/bcarz
+      PUBLIC_ORIGIN: http://localhost:3300
+      DEMO_CHECKOUT: "true"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.25.1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Apply database migrations
+        run: |
+          for f in infra/migrations/001_booking.sql infra/migrations/002_quote_requests.sql \
+                   infra/migrations/003_checkout.sql infra/migrations/004_return_trips.sql \
+                   infra/migrations/005_customer_profiles.sql infra/migrations/006_customer_inquiries.sql \
+                   infra/migrations/007_saved_addresses.sql infra/migrations/008_payments.sql \
+                   infra/migrations/009_payment_methods.sql infra/migrations/010_admin.sql \
+                   infra/migrations/011_metrics.sql infra/migrations/012_customer_sign_in.sql \
+                   infra/migrations/014_resource_display.sql; do
+            PGPASSWORD=local-bcarz psql -h localhost -p 55432 -U bcarz -d bcarz -v ON_ERROR_STOP=1 -f "$f"
+          done
+
+      - name: Lint
+        run: pnpm --filter @bcarz/backend lint && pnpm --filter @bcarz/web lint
+
+      - name: Typecheck and build
+        run: pnpm -r build
+
+      - name: Unit tests
+        run: pnpm test
+
+      - name: Integration tests
+        run: pnpm test:integration

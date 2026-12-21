@@ -2,6 +2,7 @@
 node_modules/
 .next/
 dist/
+dist-test/
 *.tsbuildinfo
 .env*
 !.env.example
