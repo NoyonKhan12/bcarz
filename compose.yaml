@@ -1,0 +1,95 @@
+services:
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_SITE_URL: ${PUBLIC_ORIGIN:-http://localhost:3300}
+    ports:
+      - "127.0.0.1:3300:3000"
+    depends_on:
+      - api
+  migrate:
+    image: postgres:18
+    environment:
+      PGPASSWORD: local-bcarz
+      DEMO_CHECKOUT: ${DEMO_CHECKOUT:-false}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        psql -h db -U bcarz -d bcarz -X -v ON_ERROR_STOP=1 -f /migration.sql -f /checkout.sql -f /return-trips.sql -f /customer-profiles.sql -f /customer-inquiries.sql -f /saved-addresses.sql -f /payments.sql -f /payment-methods.sql -f /admin.sql -f /metrics.sql -f /customer-sign-in.sql -f /resource-display.sql
+        if [ "$${DEMO_CHECKOUT}" = "true" ]; then
+          psql -h db -U bcarz -d bcarz -X -v ON_ERROR_STOP=1 -f /catalog.sql -f /district-rates.sql
+        fi
+    volumes:
+      - ./infra/migrations/002_quote_requests.sql:/migration.sql:ro
+      - ./infra/migrations/003_checkout.sql:/checkout.sql:ro
+      - ./infra/local-catalog.sql:/catalog.sql:ro
+      - ./infra/migrations/004_return_trips.sql:/return-trips.sql:ro
+      - ./infra/migrations/005_customer_profiles.sql:/customer-profiles.sql:ro
+      - ./infra/migrations/006_customer_inquiries.sql:/customer-inquiries.sql:ro
+      - ./infra/migrations/007_saved_addresses.sql:/saved-addresses.sql:ro
+      - ./infra/migrations/008_payments.sql:/payments.sql:ro
+      - ./infra/migrations/009_payment_methods.sql:/payment-methods.sql:ro
+      - ./infra/migrations/010_admin.sql:/admin.sql:ro
+      - ./infra/migrations/011_metrics.sql:/metrics.sql:ro
+      - ./infra/migrations/012_customer_sign_in.sql:/customer-sign-in.sql:ro
+      - ./infra/migrations/014_resource_display.sql:/resource-display.sql:ro
+      - ./infra/migrations/013_district_rates.sql:/district-rates.sql:ro
+    depends_on:
+      db:
+        condition: service_healthy
+  api:
+    build:
+      context: .
+      dockerfile: apps/backend/Dockerfile
+    environment:
+      HOST: 0.0.0.0
+      DEMO_CHECKOUT: ${DEMO_CHECKOUT:-false}
+      TWILIO_VERIFY_SERVICE_SID: ${TWILIO_VERIFY_SERVICE_SID:-}
+      TWILIO_API_KEY: ${TWILIO_API_KEY:-}
+      TWILIO_API_SECRET: ${TWILIO_API_SECRET:-}
+      REVERSE_GEOCODER_URL: ${REVERSE_GEOCODER_URL:-}
+      SSLCOMMERZ_MODE: ${SSLCOMMERZ_MODE:-}
+      SSLCOMMERZ_STORE_ID: ${SSLCOMMERZ_STORE_ID:-}
+      SSLCOMMERZ_STORE_PASSWORD: ${SSLCOMMERZ_STORE_PASSWORD:-}
+      SSLCOMMERZ_CALLBACK_ORIGIN: ${SSLCOMMERZ_CALLBACK_ORIGIN:-}
+      LOCATIONIQ_ACCESS_TOKEN: ${LOCATIONIQ_ACCESS_TOKEN:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      APPLE_CLIENT_ID: ${APPLE_CLIENT_ID:-}
+      APPLE_TEAM_ID: ${APPLE_TEAM_ID:-}
+      APPLE_KEY_ID: ${APPLE_KEY_ID:-}
+      APPLE_PRIVATE_KEY: ${APPLE_PRIVATE_KEY:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      AUTH_EMAIL_FROM: ${AUTH_EMAIL_FROM:-}
+      AUTH_EMAIL_OTP_SECRET: ${AUTH_EMAIL_OTP_SECRET:-}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:3300}
+      ADMIN_BOOTSTRAP_EMAIL: ${ADMIN_BOOTSTRAP_EMAIL:-}
+      ADMIN_BOOTSTRAP_PASSWORD: ${ADMIN_BOOTSTRAP_PASSWORD:-}
+      DATABASE_URL: postgresql://bcarz:local-bcarz@db:5432/bcarz
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: bcarz
+      POSTGRES_USER: bcarz
+      POSTGRES_PASSWORD: local-bcarz
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - data:/var/lib/postgresql
+      - ./infra/migrations/001_booking.sql:/docker-entrypoint-initdb.d/001_booking.sql:ro
+      - ./infra/migrations/002_quote_requests.sql:/docker-entrypoint-initdb.d/003_quote_requests.sql:ro
+      - ./infra/local-fixture.sql:/docker-entrypoint-initdb.d/002_local_fixture.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bcarz -d bcarz"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+volumes:
+  data:

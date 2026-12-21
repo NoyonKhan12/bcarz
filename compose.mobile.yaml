@@ -1,0 +1,16 @@
+# Local development override that publishes the API for the mobile app
+# (simulator, emulator, and physical devices). The base compose file keeps
+# the API reachable only through the web proxy, which native clients bypass.
+#
+# Use:
+#   docker compose -f compose.yaml -f compose.mobile.yaml up -d --build
+#
+# Simulator/emulator apps talk to http://127.0.0.1:4400/v1 (iOS simulator)
+# or http://10.0.2.2:4400/v1 (Android emulator, host loopback alias).
+# For a physical device on the same network, publish on all interfaces
+# instead (replace the ports entry below with "4400:4000") and point the
+# app's dev settings at this machine's LAN IP.
+services:
+  api:
+    ports:
+      - "127.0.0.1:4400:4000"

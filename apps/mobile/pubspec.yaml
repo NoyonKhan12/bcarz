@@ -1,0 +1,106 @@
+name: bcarz_app
+description: Customer mobile app for bCarz — chauffeur-driven car rental in Dhaka, Bangladesh.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  # UI: the official Material library (Material 3 + Expressive).
+  # Flutter 3.50 deprecates package:flutter/material.dart in its favor.
+  material_ui: ^1.13.0
+  cupertino_ui: ^1.1.8
+
+  # Locales, Bangla digits/dates, Asia/Dhaka formatting
+  intl: ^0.20.2
+
+  # State management
+  flutter_riverpod: ^3.0.0
+
+  # Routing
+  go_router: ^15.0.0
+
+  # HTTP + persistent session cookie
+  dio: ^5.7.0
+  dio_cookie_manager: ^3.1.1
+  cookie_jar: ^4.0.8
+
+  # Local storage (language, booking draft, dev settings)
+  shared_preferences: ^2.3.3
+
+  # Maps (OpenStreetMap tiles, zone rectangles, pin selection)
+  flutter_map: ^8.0.0
+  latlong2: ^0.9.1
+  geolocator: ^13.0.2
+
+  # Hosted checkout in custom tabs / SFSafariViewController, tel: links
+  url_launcher: ^6.3.1
+
+  # Inquiry requestKey (uuid v4)
+  uuid: ^4.5.1
+
+  # Cookie jar storage directory
+  path_provider: ^2.1.5
+
+  cupertino_icons: ^1.0.8
+
+  # Runtime: removes the native splash after the first frame.
+  flutter_native_splash: ^2.4.4
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+  flutter_launcher_icons: ^0.14.2
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/vehicles/
+    - assets/brand/
+
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Regular.ttf
+        - asset: assets/fonts/Inter-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Inter-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Inter-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Inter-ExtraBold.ttf
+          weight: 800
+    - family: NotoSansBengali
+      fonts:
+        - asset: assets/fonts/NotoSansBengali-Regular.ttf
+        - asset: assets/fonts/NotoSansBengali-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/NotoSansBengali-Bold.ttf
+          weight: 700
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/brand/bcarz-app-icon-1024.png"
+  adaptive_icon_background: "#245BEE"
+  adaptive_icon_foreground: "assets/brand/bcarz-app-icon-1024.png"
+  remove_alpha_ios: true
+
+flutter_native_splash:
+  color: "#245BEE"
+  color_dark: "#141A24"
+  image: "assets/brand/bcarz-splash-mark-light.png"
+  image_dark: "assets/brand/bcarz-splash-mark-dark.png"
+  android_12:
+    color: "#245BEE"
+    color_dark: "#141A24"
+    image: "assets/brand/bcarz-splash-mark-light.png"
+    image_dark: "assets/brand/bcarz-splash-mark-dark.png"

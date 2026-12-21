@@ -1,0 +1,9 @@
+{
+  "name": "bcarz",
+  "private": true,
+  "packageManager": "pnpm@12.25.1",
+  "scripts": {
+    "build": "pnpm -r build",
+    "test": "node --test apps/backend/src/*.test.ts"
+  }
+}
