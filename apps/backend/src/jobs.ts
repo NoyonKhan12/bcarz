@@ -1,4 +1,5 @@
 import { Injectable, OnApplicationShutdown } from '@nestjs/common';
+import { logger } from './logger.js';
 
 type JobHandler = () => Promise<void>;
 
@@ -16,7 +17,7 @@ export class JobScheduler implements OnApplicationShutdown {
       try {
         await handler();
       } catch (error) {
-        console.error(`job "${name}" failed`, error);
+        logger.error({ job: name, error }, 'recurring job failed');
       }
     };
     void run();

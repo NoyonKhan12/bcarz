@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { logger } from '../logger.js';
 
 export type OutboxEvent = { id: string; event_type: string; payload: Record<string, unknown>; attempts: number };
 export type OutboxSender = (event: OutboxEvent) => Promise<void>;
@@ -29,7 +30,7 @@ export async function deliverOutboxBatch(pool: Pool, send: OutboxSender): Promis
           failed_at = CASE WHEN $2 THEN now() ELSE NULL END
         WHERE id = $1
       `, [event.id, terminal]);
-      if (terminal) console.error('Outbox event permanently failed', event.id, error);
+      if (terminal) logger.error({ eventId: event.id, error }, 'outbox event permanently failed');
     }
   }));
 }

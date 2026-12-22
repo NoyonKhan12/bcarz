@@ -6,6 +6,7 @@ import { BookingModule } from './booking/booking.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { retiredBookingVehicleClass, splitFare } from './domain.js';
 import { DispatchModule } from './dispatch/dispatch.module.js';
+import { HealthController } from './health.controller.js';
 import { IdentityModule } from './identity/identity.module.js';
 import { JobScheduler } from './jobs.js';
 import { MessagingModule } from './messaging/messaging.module.js';
@@ -64,7 +65,7 @@ class AvailabilityController {
 
 @Module({
   imports: [DatabaseModule, IdentityModule, CatalogModule, DispatchModule, BillingModule, ReportingModule, MessagingModule, BookingModule],
-  controllers: [AvailabilityController, OpsConsoleController],
+  controllers: [AvailabilityController, OpsConsoleController, HealthController],
   providers: [JobScheduler],
 })
 export class AppModule {}

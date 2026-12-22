@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { logger } from '../logger.js';
 import type { OutboxEvent } from './outbox.js';
 
 async function sendSms(phone: string, body: string): Promise<void> {
@@ -60,7 +61,7 @@ export async function sendOutboxEvent(pool: Pool, event: OutboxEvent): Promise<v
   if (info.email) {
     const subject = info.language === 'bn' ? 'আপনার bCarz বুকিং নিশ্চিত হয়েছে' : 'Your bCarz booking is confirmed';
     await sendEmail(info.email, subject, message).catch(error => {
-      console.warn('Outbox email notification failed, SMS already delivered', error);
+      logger.warn({ error }, 'outbox email notification failed, SMS already delivered');
     });
   }
 }

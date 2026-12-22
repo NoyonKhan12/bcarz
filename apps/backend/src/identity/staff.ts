@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Database } from '../database.js';
+import { logger } from '../logger.js';
 import {
   absentHash, hashPassword, sessionTokenHash, staffEmail, staffTokenFrom,
   verifyPassword, type StaffIdentity,
@@ -27,9 +28,9 @@ export class Staff {
          VALUES ($1, $2, $3, 'ADMIN') ON CONFLICT (email) DO NOTHING`,
         [staffEmail(email), 'Operations administrator', hash],
       );
-      console.log('Bootstrap staff administrator is ready');
-    } catch {
-      console.error('Bootstrap staff administrator could not be created');
+      logger.info('bootstrap staff administrator is ready');
+    } catch (error) {
+      logger.error({ error }, 'bootstrap staff administrator could not be created');
     }
   }
 

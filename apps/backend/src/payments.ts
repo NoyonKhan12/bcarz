@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
+import { logger } from './logger.js';
 import type { HostedPaymentSession, PaymentGateway, VerifiedPayment } from './payment-gateway.js';
 
 export class PaymentError extends Error {
@@ -150,7 +151,7 @@ export class Payments {
           await this.record(attempt.id, gateway, payment);
         }
       } catch {
-        console.warn('Payment reconciliation will retry', attempt.id);
+        logger.warn({ attemptId: attempt.id }, 'payment reconciliation will retry');
       } finally {
         await this.pool.query(`
           UPDATE payment_attempts SET check_token = NULL, check_lease_until = NULL
@@ -259,7 +260,7 @@ export class Payments {
         await this.pool.query('UPDATE refunds SET state = $2, provider_refund_ref = $3, updated_at = now() WHERE id = $1',
           [refund.id, result.status === 'FAILED' ? 'FAILED' : 'PROCESSING', result.providerRefundRef]);
       } catch {
-        console.warn('Refund initiation will retry', refund.id);
+        logger.warn({ refundId: refund.id }, 'refund initiation will retry');
       }
     }));
 
@@ -276,7 +277,7 @@ export class Payments {
           await this.pool.query('UPDATE refunds SET state = $2, updated_at = now() WHERE id = $1', [refund.id, result.status]);
         }
       } catch {
-        console.warn('Refund status check will retry', refund.id);
+        logger.warn({ refundId: refund.id }, 'refund status check will retry');
       }
     }));
   }

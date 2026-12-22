@@ -3,6 +3,7 @@ import {
   Get, Header, Headers, HttpCode, HttpException, NotFoundException, Param, Post, Query, Res,
 } from '@nestjs/common';
 import { Database } from '../database.js';
+import { logger } from '../logger.js';
 import { reserveQuote } from '../reservations.js';
 import { acceptBookingChange, proposeBookingChange } from '../booking-changes.js';
 import { checkRateLimit } from '../rate-limit.js';
@@ -218,9 +219,9 @@ export class BookingController {
     try {
       const bookingId = await this.payments.notify('sslcommerz', input?.tran_id, input?.val_id);
       if (bookingId) url.searchParams.set('payment', bookingId);
-    } catch {
+    } catch (error) {
       // A database outage must not strand the customer on the provider's return request.
-      console.warn('Payment return could not schedule a reconciliation');
+      logger.warn({ error }, 'payment return could not schedule a reconciliation');
     }
     response.redirect(303, url.href);
   }
