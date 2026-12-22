@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useLanguage } from './i18n';
 
 function normalizeLocationSearch(value: string) {
   return value.normalize('NFD').replace(/(\p{Script=Latin})\p{M}+/gu, '$1').normalize('NFC').toLowerCase()
@@ -14,11 +15,11 @@ export type DistrictRegion = { id: string; en: string; bn: string; center?: [num
 type LocationPickerProps = {
   value: string;
   onChange: (id: string) => void;
-  language: 'en' | 'bn';
 };
 
 export function RegionPicker({ regions, stop, ...props }: LocationPickerProps & { regions: DistrictRegion[]; stop: string }) {
-  const label = props.language === 'bn' ? 'অঞ্চল' : 'Region';
+  const { language } = useLanguage();
+  const label = language === 'bn' ? 'অঞ্চল' : 'Region';
   return <LocationPicker {...props} options={regions} label={label} accessibleLabel={stop + ' · ' + label} kind="region" />;
 }
 
@@ -26,12 +27,13 @@ export function AreaPicker({ areas, label, ...props }: LocationPickerProps & { a
   return <LocationPicker {...props} options={areas} label={label} accessibleLabel={label} kind="area" />;
 }
 
-function LocationPicker({ options, value, onChange, language, label, accessibleLabel, kind }: LocationPickerProps & {
+function LocationPicker({ options, value, onChange, label, accessibleLabel, kind }: LocationPickerProps & {
   options: DistrictRegion[];
   label: string;
   accessibleLabel: string;
   kind: 'area' | 'region';
 }) {
+  const { language } = useLanguage();
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);

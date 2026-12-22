@@ -2,16 +2,16 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { CustomerSession } from './auth-client';
+import { useLanguage } from './i18n';
 
-export function ProfileMenu({ session, language, onSignOut, signingOut }: {
-  session: CustomerSession; language: 'en' | 'bn'; onSignOut?: () => void; signingOut: boolean;
+export function ProfileMenu({ session, onSignOut, signingOut }: {
+  session: CustomerSession; onSignOut?: () => void; signingOut: boolean;
 }) {
+  const { language, t } = useLanguage();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const bn = language === 'bn';
   const { fullName, phoneHint } = session;
-  const t = (en: string, bangla: string) => bn ? bangla : en;
   const triggerName = fullName || t('Profile', 'প্রোফাইল');
 
   useEffect(() => {

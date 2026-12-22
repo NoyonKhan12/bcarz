@@ -1,8 +1,10 @@
 'use client';
 
 import { useState } from 'react';
+import { useLanguage } from './i18n';
 
-export function BookingId({ id, language }: { id: string; language: 'en' | 'bn' }) {
+export function BookingId({ id }: { id: string }) {
+  const { language } = useLanguage();
   const [status, setStatus] = useState<'copied' | 'failed'>();
   const bn = language === 'bn';
 

@@ -6,6 +6,7 @@ import { api, ApiError, bookingDraftKey } from './auth-client';
 import type { CustomerSession } from './auth-client';
 import type { ProfileDetails } from './account-server';
 import { Bookings } from './bookings';
+import { useLanguage } from './i18n';
 import { SiteHeader } from './site-header';
 import { SavedAddresses } from './saved-addresses';
 
@@ -15,19 +16,10 @@ type AccountScreenProps = { session: CustomerSession } & (
 
 export function AccountScreen(props: AccountScreenProps) {
   const { session, section } = props;
-  const [language, setLanguage] = useState<'en' | 'bn'>(props.section === 'profile' ? props.profile.language : 'en');
+  const { language, t } = useLanguage();
   const [currentProfile, setCurrentProfile] = useState(props.section === 'profile' ? props.profile : undefined);
   const [signingOut, setSigningOut] = useState(false);
   const [logoutError, setLogoutError] = useState(false);
-  const t = (en: string, bn: string) => language === 'bn' ? bn : en;
-
-  useEffect(() => {
-    if (localStorage.getItem('bcarz-language') === 'bn') setLanguage('bn');
-  }, []);
-
-  useEffect(() => {
-    document.documentElement.lang = language;
-  }, [language]);
 
   async function signOut() {
     setSigningOut(true);
@@ -54,11 +46,7 @@ export function AccountScreen(props: AccountScreenProps) {
     : t('Profile details', 'প্রোফাইলের বিবরণ');
 
   return <>
-    <SiteHeader language={language} session={currentProfile ? { ...session, fullName: currentProfile.fullName } : session} onSignOut={signOut} signingOut={signingOut}
-      setLanguage={next => {
-        setLanguage(next);
-        localStorage.setItem('bcarz-language', next);
-      }} />
+    <SiteHeader session={currentProfile ? { ...session, fullName: currentProfile.fullName } : session} onSignOut={signOut} signingOut={signingOut} />
     <main className={section === 'bookings' ? 'shell account-page account-bookings-page' : 'shell account-page'}>
       <div className="account-page-heading">
         <h1>{title}</h1>
@@ -66,25 +54,25 @@ export function AccountScreen(props: AccountScreenProps) {
       </div>
       {logoutError && <p className="message error" role="alert">{t('Could not sign out. Try again.', 'সাইন আউট করা যায়নি। আবার চেষ্টা করুন।')}</p>}
       {section === 'profile' && currentProfile ? <div className="profile-layout">
-        <ProfileDetailsPanel profile={currentProfile} language={language} onSaved={setCurrentProfile} />
-        <div className="account-page-card address-book-card"><SavedAddresses language={language} /></div>
+        <ProfileDetailsPanel profile={currentProfile} onSaved={setCurrentProfile} />
+        <div className="account-page-card address-book-card"><SavedAddresses /></div>
       </div> : <div className="account-page-card">
-        {section === 'bookings' && <Bookings demo={session.demo} onlinePayments={session.onlinePayments} language={language} money={money} />}
+        {section === 'bookings' && <Bookings demo={session.demo} onlinePayments={session.onlinePayments} money={money} />}
       </div>}
     </main>
   </>;
 }
 
-function ProfileDetailsPanel({ profile, language, onSaved }: {
-  profile: ProfileDetails; language: 'en' | 'bn'; onSaved: (profile: ProfileDetails) => void;
+function ProfileDetailsPanel({ profile, onSaved }: {
+  profile: ProfileDetails; onSaved: (profile: ProfileDetails) => void;
 }) {
+  const { language, t } = useLanguage();
   const [editing, setEditing] = useState(false);
   const [pending, setPending] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
   const editButton = useRef<HTMLButtonElement>(null);
   const restoreEditFocus = useRef(false);
-  const t = (en: string, bn: string) => language === 'bn' ? bn : en;
 
   useEffect(() => {
     if (!editing && restoreEditFocus.current) {

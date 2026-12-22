@@ -3,19 +3,15 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '../auth-client';
 import { BookingId } from '../booking-id';
+import { useLanguage } from '../i18n';
 
 type Result = { booking_code: string; status: string; payment_review: boolean; paid_paisa: string | null };
 
 export function PaymentResult({ id }: { id?: string }) {
-  const [language, setLanguage] = useState<'en' | 'bn'>('en');
+  const { language, t } = useLanguage();
   const [result, setResult] = useState<Result>();
   const [state, setState] = useState(id ? 'checking' : 'unknown');
   const [attempt, setAttempt] = useState(0);
-  const t = (en: string, bn: string) => language === 'bn' ? bn : en;
-
-  useEffect(() => {
-    if (localStorage.getItem('bcarz-language') === 'bn') setLanguage('bn');
-  }, []);
 
   useEffect(() => {
     if (!id) return;
@@ -50,7 +46,7 @@ export function PaymentResult({ id }: { id?: string }) {
   return <main className="shell account-page payment-return-page" lang={language}>
     <section className="account-page-card" aria-labelledby="payment-return-heading">
       <h1 id="payment-return-heading">{t('Payment status', 'পেমেন্টের অবস্থা')}</h1>
-      {result && <BookingId id={result.booking_code} language={language} />}
+      {result && <BookingId id={result.booking_code} />}
       <p role="status">
         {state === 'checking' ? t('Checking your payment with the provider…', 'পেমেন্ট যাচাই করা হচ্ছে…')
           : state === 'paid' ? t('Your advance payment was verified.', 'আপনার অগ্রিম পেমেন্ট যাচাই হয়েছে।')

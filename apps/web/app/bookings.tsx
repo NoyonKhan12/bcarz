@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { api, ApiError } from './auth-client';
 import { BookingId } from './booking-id';
+import { useLanguage } from './i18n';
 import { PaymentAction } from './payment-action';
 import { airportDirectionForDestination, airportTransferLabels, tripDirectionLabels, vehicles, zoneNames } from './booking-labels';
 import type { TripLocation } from './trip-map';
@@ -49,11 +50,11 @@ function todayInDhaka(): string {
   return ['year', 'month', 'day'].map(type => parts.find(part => part.type === type)?.value).join('-');
 }
 
-function RescheduleForm({ language, pending, onReschedule, onCancel }: {
-  language: 'en' | 'bn'; pending: boolean;
+function RescheduleForm({ pending, onReschedule, onCancel }: {
+  pending: boolean;
   onReschedule: (at: string) => void; onCancel: () => void;
 }) {
-  const t = (en: string, bn: string) => language === 'bn' ? bn : en;
+  const { t } = useLanguage();
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
   const [invalid, setInvalid] = useState(false);
@@ -106,9 +107,10 @@ function isActive(status: BookingStatus) {
   return status === 'HELD' || status === 'CONFIRMED' || status === 'IN_PROGRESS';
 }
 
-export function Bookings({ demo, onlinePayments, language, money }: {
-  demo: boolean; onlinePayments: boolean; language: 'en' | 'bn'; money: (paisa: string) => string;
+export function Bookings({ demo, onlinePayments, money }: {
+  demo: boolean; onlinePayments: boolean; money: (paisa: string) => string;
 }) {
+  const { language, t } = useLanguage();
   const [items, setItems] = useState<Booking[]>();
   const [filter, setFilter] = useState<'all' | 'active' | 'past'>('all');
   const [error, setError] = useState('');
@@ -119,7 +121,6 @@ export function Bookings({ demo, onlinePayments, language, money }: {
   const [paging, setPaging] = useState(false);
   const [actionMessage, setActionMessage] = useState('');
   const [rescheduleId, setRescheduleId] = useState('');
-  const t = (en: string, bn: string) => language === 'bn' ? bn : en;
   const date = new Intl.DateTimeFormat(language === 'bn' ? 'bn-BD' : 'en-BD', {
     dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Dhaka',
   });
@@ -242,7 +243,7 @@ export function Bookings({ demo, onlinePayments, language, money }: {
             <span className={'booking-status booking-status-' + booking.status.toLowerCase()}>{statusNames[booking.status]?.[language] ?? booking.status}</span>
           </div>
 
-          <BookingId id={booking.booking_code} language={language} />
+          <BookingId id={booking.booking_code} />
           <div className="booking-overview">
             <dl className="booking-route">
               <div><dt>{t('Pickup', 'যাত্রার স্থান')}</dt><dd>{pickup}</dd>
@@ -301,10 +302,10 @@ export function Bookings({ demo, onlinePayments, language, money }: {
                   </dl>
                   {booking.payment_review && <p className="payment-notice" role="status">{t('A payment needs review. Contact support before paying again.', 'একটি পেমেন্ট পর্যালোচনায় আছে। আবার পেমেন্টের আগে সহায়তায় যোগাযোগ করুন।')} <a href="/contact-us" className="back-link">{t('Contact support', 'সহায়তা')}</a></p>}
                   {booking.status === 'HELD' && upfront > 0n && !booking.payment_review &&
-                    <PaymentAction bookingId={booking.id} enabled={onlinePayments} amount={money(upfront.toString())} language={language} />}
+                    <PaymentAction bookingId={booking.id} enabled={onlinePayments} amount={money(upfront.toString())} />}
                 </section>
               </div>
-              {reschedulable && rescheduleId === booking.id && <RescheduleForm language={language}
+              {reschedulable && rescheduleId === booking.id && <RescheduleForm
                 pending={actionId === booking.id} onReschedule={at => reschedule(booking, at)} onCancel={() => setRescheduleId('')} />}
               {(cancellable || reschedulable) && <div className="booking-record-actions">
                 {reschedulable && rescheduleId !== booking.id && confirmId !== booking.id && <button type="button" className="language"

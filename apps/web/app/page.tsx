@@ -12,6 +12,7 @@ import type { TripLocation, Zone } from './trip-map';
 import { SavedAddressPicker, useSavedAddresses } from './saved-addresses';
 import { api, ApiError, bookingDraftKey } from './auth-client';
 import type { CustomerSession } from './auth-client';
+import { useLanguage } from './i18n';
 
 const copy = {
   en: {
@@ -81,7 +82,7 @@ function defaultLocation(airport?: Airport): TripLocation {
 }
 
 export default function Home() {
-  const [language, setLanguage] = useState<'en' | 'bn'>('en');
+  const { language } = useLanguage();
   const [service, setService] = useState<Service>('city');
   const [airportDirection, setAirportDirection] = useState<AirportDirection>('pickup');
   const lastOneWayService = useRef<Exclude<Service, 'return'>>('interdistrict');
@@ -224,7 +225,6 @@ export default function Home() {
       timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit',
     }).formatToParts(new Date());
     setToday(['year', 'month', 'day'].map(type => dhaka.find(part => part.type === type)?.value).join('-'));
-    if (localStorage.getItem('bcarz-language') === 'bn') setLanguage('bn');
     const trip = new URLSearchParams(window.location.search).get('trip');
     const pathService = trip === 'round-trip' ? 'return' : trip === 'intercity' ? 'interdistrict' : trip;
     const linkedService = services.find(option => option === pathService);
@@ -275,10 +275,6 @@ export default function Home() {
     });
     return () => controller.abort();
   }, []);
-
-  useEffect(() => {
-    document.documentElement.lang = language;
-  }, [language]);
 
   useEffect(() => {
     if (at) checkoutHeading.current?.focus();
@@ -405,11 +401,7 @@ export default function Home() {
   }).format(new Date(value));
 
   return <>
-    <SiteHeader language={language} session={session} onSignOut={signOut} signingOut={signingOut} active="/#booking"
-      setLanguage={next => {
-        setLanguage(next);
-        localStorage.setItem('bcarz-language', next);
-      }} />
+    <SiteHeader session={session} onSignOut={signOut} signingOut={signingOut} active="/#booking" />
     <main>
       <section className="hero">
         <div className="shell hero-content">
@@ -518,23 +510,23 @@ export default function Home() {
                       <label>{areaLabel}
                         <input value={t.dhaka} readOnly />
                       </label>
-                      <RegionPicker regions={cityRegions ?? []} value={region?.id ?? ''} language={language} stop={label}
+                      <RegionPicker regions={cityRegions ?? []} value={region?.id ?? ''} stop={label}
                         onChange={selectRegion} />
                     </> : needsDistrict ? <>
                       <AreaPicker areas={districtDirectory.districts ?? []} value={district?.id ?? ''}
-                        label={areaLabel} language={language} onChange={selectDistrict} />
+                        label={areaLabel} onChange={selectDistrict} />
                       {district && (regions ? <RegionPicker key={district.id} regions={regions} value={region?.id ?? ''}
-                        language={language} stop={label} onChange={selectRegion} />
+                        stop={label} onChange={selectRegion} />
                         : <p role="status">{regionError ? <>{t.regionsError} <button type="button" className="text-button"
                           onClick={districtDirectory.retry}>{t.retry}</button></> : t.loadingRegions}</p>)}
                     </> : <AreaPicker areas={airportDistricts ?? []} value={selectedAirport?.district ?? ''}
-                      label={areaLabel} language={language} onChange={districtId => {
+                      label={areaLabel} onChange={districtId => {
                         const firstAirport = airports?.find(airport => airport.district === districtId);
                         if (firstAirport) selectAirport(firstAirport.zone);
                       }} />}
                     {(!(isCity || needsDistrict) || region) && <>
                     {!hasAirportChoice && mapZone && mapZones?.[mapZone] && <SavedAddressPicker addresses={savedAddresses} zone={mapZones[mapZone]}
-                      language={language} stop={label} onSelect={value => { update(value); setLocationError(undefined); }} />}
+                      stop={label} onSelect={value => { update(value); setLocationError(undefined); }} />}
                     <label className="address-label">{label} · {airportStop ? t.airportAddressLabel : isCity ? t.street : t.address}
                       {hasAirportChoice ? <select name={stop} value={airportZone} onChange={event => selectAirport(event.target.value)}
                         aria-invalid={fieldError || undefined} aria-describedby={fieldError ? stop + '-error' : undefined}>
@@ -657,7 +649,7 @@ export default function Home() {
                 ? <p role="alert" className="message error">{t.noRoutes}</p>
                 : isRoundTrip && !validReturn ? <p role="alert" className="message error">{t.invalidReturn}</p>
                 : session ? <Checkout onlinePayments={session.onlinePayments} search={{ service, pickup: route.pickup, destination: route.destination, at, returnAt, pickupLocation, dropoffLocation, pickupRegion: (cityPickup ?? pickupArea)?.id, dropoffRegion: (cityDropoff ?? dropoffArea)?.id }}
-                  vehicleClass={vehicleClass} language={language} money={money} />
+                  vehicleClass={vehicleClass} money={money} />
                   : session === null ? <a className="primary sign-in-link" href="/login?for=booking">{t.signIn}</a>
                     : !sessionError && <p role="status">{t.checking}</p>}
           </>}

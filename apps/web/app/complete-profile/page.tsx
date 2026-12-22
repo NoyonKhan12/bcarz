@@ -4,21 +4,19 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { api, ApiError } from '../auth-client';
 import type { CustomerSession } from '../auth-client';
+import { useLanguage } from '../i18n';
 import { SiteHeader } from '../site-header';
 
 export default function CompleteProfile() {
-  const [bn, setBn] = useState(false);
+  const { language, t } = useLanguage();
+  const bn = language === 'bn';
   const [session, setSession] = useState<CustomerSession>();
   const [pending, setPending] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
-  const t = (en: string, bangla: string) => bn ? bangla : en;
 
   useEffect(() => {
-    const language = localStorage.getItem('bcarz-language') === 'bn' ? 'bn' : 'en';
-    setBn(language === 'bn');
-    document.documentElement.lang = language;
     const controller = new AbortController();
     api<CustomerSession>('auth/session', { signal: controller.signal }).then(customer => {
       if (controller.signal.aborted) return;
@@ -65,12 +63,7 @@ export default function CompleteProfile() {
   }
 
   return <>
-    <SiteHeader language={bn ? 'bn' : 'en'} session={session} signingOut={signingOut} onSignOut={signOut}
-      setLanguage={language => {
-        setBn(language === 'bn');
-        localStorage.setItem('bcarz-language', language);
-        document.documentElement.lang = language;
-      }} />
+    <SiteHeader session={session} signingOut={signingOut} onSignOut={signOut} />
     <main className="login-page">
       <section className="login-card" aria-labelledby="profile-title">
         <h1 id="profile-title">{t('Complete your profile', 'আপনার প্রোফাইল সম্পূর্ণ করুন')}</h1>

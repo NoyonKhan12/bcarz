@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import type { CustomerSession } from './auth-client';
 import { Brand } from './brand';
+import { useLanguage } from './i18n';
 import { ProfileMenu } from './profile-menu';
 
 const links = [
@@ -11,10 +12,10 @@ const links = [
   { href: '/join-business', en: 'Join Business', bn: 'ব্যবসার জন্য যোগ দিন' },
 ] as const;
 
-export function SiteHeader({ language, setLanguage, session, onSignOut, signingOut = false, active }: {
-  language: 'en' | 'bn'; setLanguage: (language: 'en' | 'bn') => void;
+export function SiteHeader({ session, onSignOut, signingOut = false, active }: {
   session?: CustomerSession | null; onSignOut?: () => void; signingOut?: boolean; active?: string;
 }) {
+  const { language, setLanguage } = useLanguage();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const bn = language === 'bn';
@@ -35,7 +36,7 @@ export function SiteHeader({ language, setLanguage, session, onSignOut, signingO
         {links.map(link => <a key={link.href} href={link.href}
           aria-current={active === link.href ? 'page' : undefined} onClick={() => setOpen(false)}>{link[language]}</a>)}
       </nav>
-      {session ? <ProfileMenu session={session} language={language} onSignOut={onSignOut} signingOut={signingOut} />
+      {session ? <ProfileMenu session={session} onSignOut={onSignOut} signingOut={signingOut} />
         : <a className="language sign-in-link nav-sign-in" href="/login"
           aria-current={active === '/login' ? 'page' : undefined}>{bn ? 'সাইন ইন' : 'Sign In'}</a>}
       <div className="locale-control" role="group" aria-label={bn ? 'ভাষা' : 'Language'}>

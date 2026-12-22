@@ -5,6 +5,7 @@ import type { FormEvent } from 'react';
 import { SiteHeader } from '../site-header';
 import { api } from '../auth-client';
 import type { CustomerSession } from '../auth-client';
+import { useLanguage } from '../i18n';
 
 function signInIntent() {
   return new URLSearchParams(window.location.search).get('for');
@@ -21,7 +22,8 @@ function destination() {
 }
 
 export default function Login() {
-  const [bn, setBn] = useState(false);
+  const { language, t } = useLanguage();
+  const bn = language === 'bn';
   const [method, setMethod] = useState<'mobile' | 'email'>('mobile');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -37,9 +39,6 @@ export default function Login() {
   const contactInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const language = localStorage.getItem('bcarz-language') === 'bn' ? 'bn' : 'en';
-    setBn(language === 'bn');
-    document.documentElement.lang = language;
     const controller = new AbortController();
     const query = new URLSearchParams(window.location.search);
     if (query.get('error') === 'provider') setError('OAUTH_FAILED');
@@ -75,7 +74,6 @@ export default function Login() {
     if (sent) codeInput.current?.focus();
   }, [sent]);
 
-  const t = (en: string, bangla: string) => bn ? bangla : en;
   const seconds = secondsLeft.toLocaleString(bn ? 'bn-BD' : 'en-BD');
   const mobile = method === 'mobile';
   const contactLabel = mobile ? t('Mobile number', 'মোবাইল নম্বর') : t('Email address', 'ইমেইল ঠিকানা');
@@ -154,11 +152,7 @@ export default function Login() {
   }
 
   return <>
-    <SiteHeader active="/login" language={bn ? 'bn' : 'en'} setLanguage={language => {
-      setBn(language === 'bn');
-      localStorage.setItem('bcarz-language', language);
-      document.documentElement.lang = language;
-    }} />
+    <SiteHeader active="/login" />
     <main className="sign-in-page" lang={bn ? 'bn' : 'en'}>
       <section className="sign-in-panel" aria-labelledby="login-title">
         <div className="sign-in-content">

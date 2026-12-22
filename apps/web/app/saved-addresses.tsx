@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { api, ApiError } from './auth-client';
+import { useLanguage } from './i18n';
 import { TripMap } from './trip-map';
 import type { Pin, TripLocation, Zone } from './trip-map';
 
@@ -24,10 +25,10 @@ export function useSavedAddresses(enabled: boolean) {
   return addresses;
 }
 
-export function SavedAddressPicker({ addresses, language, onSelect, zone, stop }: {
-  addresses: SavedAddress[]; language: 'en' | 'bn'; onSelect: (location: TripLocation) => void; zone?: Zone; stop: string;
+export function SavedAddressPicker({ addresses, onSelect, zone, stop }: {
+  addresses: SavedAddress[]; onSelect: (location: TripLocation) => void; zone?: Zone; stop: string;
 }) {
-  const t = (en: string, bn: string) => language === 'bn' ? bn : en;
+  const { t } = useLanguage();
   const options = zone ? addresses.filter(({ pin }) => {
     const [south, west, north, east] = zone.bounds;
     return !pin || (pin.lat >= south && pin.lat <= north && pin.lng >= west && pin.lng <= east);
@@ -45,7 +46,8 @@ export function SavedAddressPicker({ addresses, language, onSelect, zone, stop }
   </label>;
 }
 
-export function SavedAddresses({ language }: { language: 'en' | 'bn' }) {
+export function SavedAddresses() {
+  const { language, t } = useLanguage();
   const [addresses, setAddresses] = useState<SavedAddress[]>();
   const [adding, setAdding] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
@@ -56,7 +58,6 @@ export function SavedAddresses({ language }: { language: 'en' | 'bn' }) {
   const [pending, setPending] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState('');
-  const t = (en: string, bn: string) => language === 'bn' ? bn : en;
 
   useEffect(() => {
     const controller = new AbortController();

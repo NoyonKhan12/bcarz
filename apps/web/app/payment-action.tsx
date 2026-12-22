@@ -2,20 +2,21 @@
 
 import { useState } from 'react';
 import { api, ApiError } from './auth-client';
+import { useLanguage } from './i18n';
 
 type PaymentMethod = { id: string; label: string; category: 'wallet' | 'card' | 'bank' };
 type PaymentSession = { checkoutUrl: string; methods?: PaymentMethod[] };
 
-export function PaymentAction({ bookingId, enabled, amount, language }: {
-  bookingId: string; enabled: boolean; amount: string; language: 'en' | 'bn';
+export function PaymentAction({ bookingId, enabled, amount }: {
+  bookingId: string; enabled: boolean; amount: string;
 }) {
+  const { t } = useLanguage();
   const [busy, setBusy] = useState(false);
   const [emailRequired, setEmailRequired] = useState(false);
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
   const [selected, setSelected] = useState('hosted');
-  const t = (en: string, bn: string) => language === 'bn' ? bn : en;
 
   async function pay(method?: string) {
     if (busy) return;

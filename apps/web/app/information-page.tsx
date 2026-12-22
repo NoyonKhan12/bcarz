@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { api, ApiError, bookingDraftKey } from './auth-client';
 import type { CustomerSession } from './auth-client';
+import { useLanguage } from './i18n';
 import { SiteHeader } from './site-header';
 
 type Section = 'about-us' | 'contact-us' | 'campaign' | 'join-business';
@@ -28,18 +29,16 @@ const content = {
 } as const;
 
 export function InformationPage({ section }: { section: Section }) {
-  const [language, setLanguage] = useState<'en' | 'bn'>('en');
+  const { language, t } = useLanguage();
   const [session, setSession] = useState<CustomerSession | null>();
   const [sessionError, setSessionError] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [logoutError, setLogoutError] = useState(false);
-  const t = (en: string, bn: string) => language === 'bn' ? bn : en;
   const copy = content[section][language];
   const business = section === 'join-business';
   const contact = section === 'contact-us';
 
   useEffect(() => {
-    if (localStorage.getItem('bcarz-language') === 'bn') setLanguage('bn');
     const controller = new AbortController();
     api<CustomerSession>('auth/session', { signal: controller.signal }).then(value => {
       if (controller.signal.aborted) return;
@@ -52,10 +51,6 @@ export function InformationPage({ section }: { section: Section }) {
     });
     return () => controller.abort();
   }, []);
-
-  useEffect(() => {
-    document.documentElement.lang = language;
-  }, [language]);
 
   async function signOut() {
     setSigningOut(true);
@@ -78,8 +73,7 @@ export function InformationPage({ section }: { section: Section }) {
   ];
 
   return <>
-    <SiteHeader language={language} session={session} active={'/' + section} onSignOut={signOut} signingOut={signingOut}
-      setLanguage={next => { setLanguage(next); localStorage.setItem('bcarz-language', next); }} />
+    <SiteHeader session={session} active={'/' + section} onSignOut={signOut} signingOut={signingOut} />
     <main className="shell information-page">
       <section className="information-hero" aria-labelledby="info-title">
         <div>
@@ -111,7 +105,7 @@ export function InformationPage({ section }: { section: Section }) {
       {(contact || business) && <div className="information-section information-split">
         <section className="information-card inquiry-card" aria-labelledby="inquiry-title">
           <h2 id="inquiry-title">{business ? t('Business inquiry', 'ব্যবসায়িক অনুরোধ') : t('Send a message', 'বার্তা পাঠান')}</h2>
-          {session ? <InquiryForm language={language} business={business} />
+          {session ? <InquiryForm business={business} />
             : sessionError ? <p role="alert">{t('Could not check sign-in. Reload the page and try again.', 'সাইন ইন যাচাই করা যায়নি। পেজটি রিলোড করে আবার চেষ্টা করুন।')}</p>
               : session === null ? <a className="primary sign-in-link" href={'/login?for=' + (business ? 'business' : 'contact')}>
                 {t('Sign in to send your request', 'অনুরোধ পাঠাতে সাইন ইন করুন')}
@@ -129,12 +123,12 @@ export function InformationPage({ section }: { section: Section }) {
   </>;
 }
 
-function InquiryForm({ language, business }: { language: 'en' | 'bn'; business: boolean }) {
+function InquiryForm({ business }: { business: boolean }) {
+  const { t } = useLanguage();
   const [pending, setPending] = useState(false);
   const [reference, setReference] = useState('');
   const [error, setError] = useState('');
   const request = useRef<{ payload: string; key: string } | null>(null);
-  const t = (en: string, bn: string) => language === 'bn' ? bn : en;
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

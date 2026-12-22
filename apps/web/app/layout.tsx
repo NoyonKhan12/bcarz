@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import 'leaflet/dist/leaflet.css';
 import './styles.css';
+import { LanguageProvider } from './i18n';
 import { SiteFooter } from './site-footer';
 
 export const metadata: Metadata = {
@@ -46,6 +47,12 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: '#245BEE' };
 
 export default function Layout({ children }: { children: ReactNode }) {
+  // Hardcoded, not read from a cookie: doing so would make next/headers' cookies() force every
+  // page in the app to dynamic rendering (verified via `next build`'s route output -- the whole
+  // site, including purely static marketing pages, switched from ○ to ƒ). This matches the
+  // pre-existing behavior anyway: every page always defaulted to 'en' on first paint and let
+  // LanguageProvider's client-side localStorage read correct it, so there's no user-visible change.
+  const initialLanguage = 'en';
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3300';
   const structuredData = {
     '@context': 'https://schema.org',
@@ -58,7 +65,11 @@ export default function Layout({ children }: { children: ReactNode }) {
     areaServed: [{ '@type': 'City', name: 'Dhaka' }, { '@type': 'Country', name: 'Bangladesh' }],
     availableLanguage: ['English', 'Bengali'],
   };
-  return <html lang="en"><body>{children}<SiteFooter year={new Date().getUTCFullYear()} />
+  return <html lang={initialLanguage}><body>
+    <LanguageProvider initialLanguage={initialLanguage}>
+      {children}
+      <SiteFooter year={new Date().getUTCFullYear()} />
+    </LanguageProvider>
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, '\\u003c') }} />
   </body></html>;
 }

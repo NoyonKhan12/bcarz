@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { PaymentAction } from './payment-action';
 import { BookingId } from './booking-id';
 import { api, ApiError } from './auth-client';
+import { useLanguage } from './i18n';
 import type { TripLocation } from './trip-map';
 
 type Fare = { total: string; advance: string; balance: string };
@@ -20,9 +21,10 @@ function errorCode(failure: unknown) {
   return 'REQUEST_FAILED';
 }
 
-export function Checkout({ search, vehicleClass, language, money, onlinePayments }: {
-  search: Search; vehicleClass: string; onlinePayments: boolean; language: 'en' | 'bn'; money: (paisa: string) => string;
+export function Checkout({ search, vehicleClass, money, onlinePayments }: {
+  search: Search; vehicleClass: string; onlinePayments: boolean; money: (paisa: string) => string;
 }) {
+  const { language, t: label } = useLanguage();
   const bn = language === 'bn';
   const [quote, setQuote] = useState<Quote>();
   const [booking, setBooking] = useState<Booking>();
@@ -58,7 +60,6 @@ export function Checkout({ search, vehicleClass, language, money, onlinePayments
     if (booking) paymentHeading.current?.focus();
   }, [booking]);
 
-  const label = (en: string, bangla: string) => bn ? bangla : en;
   const formatDate = (time: string) => new Intl.DateTimeFormat(bn ? 'bn-BD' : 'en-BD', {
     dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Dhaka',
   }).format(new Date(time));
@@ -108,14 +109,14 @@ export function Checkout({ search, vehicleClass, language, money, onlinePayments
         <h3 id="checkout-payment-title" tabIndex={-1} ref={paymentHeading}>{label('Payment', 'পেমেন্ট')}</h3>
         {booking.status === 'HELD' && <span className="booking-status booking-status-held">{label('Awaiting payment', 'পেমেন্টের অপেক্ষায়')}</span>}
       </header>
-      <BookingId id={booking.booking_code} language={language} />
+      <BookingId id={booking.booking_code} />
       {booking.status === 'HELD' && <dl className="checkout-payment-details">
           <div className="checkout-advance"><dt>{label('Advance to Pay', 'অগ্রিম দিতে হবে')}</dt><dd>{money(quote.farePaisa.advance)}</dd></div>
           <div><dt>{label('Total fare', 'মোট ভাড়া')}</dt><dd>{money(quote.farePaisa.total)}</dd></div>
           <div><dt>{label('Balance after advance', 'অগ্রিমের পর বাকি')}</dt><dd>{money(quote.farePaisa.balance)}</dd></div>
           <div><dt>{label('Reservation expires', 'সংরক্ষণের মেয়াদ শেষ')}</dt><dd><time dateTime={booking.expires_at}>{formatDate(booking.expires_at)}</time></dd></div>
       </dl>}
-      {booking.status === 'HELD' && <PaymentAction bookingId={booking.id} enabled={onlinePayments} amount={money(quote.farePaisa.advance)} language={language} />}
+      {booking.status === 'HELD' && <PaymentAction bookingId={booking.id} enabled={onlinePayments} amount={money(quote.farePaisa.advance)} />}
       {booking.status === 'CONFIRMED' && <p role="status">{label('Booking confirmed.', 'বুকিং নিশ্চিত হয়েছে।')}</p>}
       {booking.status === 'CANCELLED' && <p role="status">{label('Booking cancelled.', 'বুকিং বাতিল হয়েছে।')}</p>}
       {booking.status === 'EXPIRED' && <p role="status">{label('Reservation expired.', 'সংরক্ষণের মেয়াদ শেষ।')}</p>}

@@ -1,7 +1,7 @@
 'use client';
 
 import Image from 'next/image';
-import { useEffect, useState } from 'react';
+import { useLanguage } from './i18n';
 
 const rides = [
   { href: '/?trip=city#booking', en: 'City packages', bn: 'সিটি প্যাকেজ' },
@@ -17,18 +17,7 @@ const company = [
 ];
 
 export function SiteFooter({ year }: { year: number }) {
-  const [language, setLanguage] = useState<'en' | 'bn'>('en');
-
-  useEffect(() => {
-    const root = document.documentElement;
-    const sync = () => setLanguage(root.lang === 'bn' ? 'bn' : 'en');
-    const observer = new MutationObserver(sync);
-    observer.observe(root, { attributes: true, attributeFilter: ['lang'] });
-    sync();
-    return () => observer.disconnect();
-  }, []);
-
-  const t = (en: string, bn: string) => language === 'bn' ? bn : en;
+  const { language, t } = useLanguage();
   const displayYear = new Intl.NumberFormat(language, { useGrouping: false }).format(year);
 
   return <footer className="site-footer">
