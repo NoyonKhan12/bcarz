@@ -8,7 +8,9 @@ import { retiredBookingVehicleClass, splitFare } from './domain.js';
 import { DispatchModule } from './dispatch/dispatch.module.js';
 import { IdentityModule } from './identity/identity.module.js';
 import { JobScheduler } from './jobs.js';
+import { MessagingModule } from './messaging/messaging.module.js';
 import { OpsConsoleController } from './ops.js';
+import { ReportingModule } from './reporting/reporting.module.js';
 
 const availabilitySql = `
   SELECT rate.vehicle_class, rate.total_paisa, rate.advance_bps, rate.duration_minutes
@@ -61,7 +63,7 @@ class AvailabilityController {
 }
 
 @Module({
-  imports: [DatabaseModule, IdentityModule, CatalogModule, DispatchModule, BillingModule],
+  imports: [DatabaseModule, IdentityModule, CatalogModule, DispatchModule, BillingModule, ReportingModule, MessagingModule],
   controllers: [AvailabilityController, CheckoutController, OpsConsoleController],
   providers: [JobScheduler],
 })
