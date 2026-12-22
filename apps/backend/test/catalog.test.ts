@@ -40,13 +40,15 @@ test('sets a driver profile and it appears on the fleet list and a booking assig
 
   const setProfile = await request(app.getHttpServer())
     .post(`/v1/ops/fleet/${assigned.resource_id}/driver-profile`).set('Origin', ORIGIN).set('Cookie', staffCookie)
-    .send({ name: 'Rafiq Islam', phone: '01712345678' });
+    .send({ name: 'Rafiq Islam', phone: '01712345678', photoKey: 'https://example.com/rafiq.jpg' });
   assert.equal(setProfile.status, 201);
   assert.equal(setProfile.body.phone, '+8801712345678');
+  assert.equal(setProfile.body.photoKey, 'https://example.com/rafiq.jpg');
 
   const fleet = await request(app.getHttpServer()).get('/v1/ops/fleet').set('Cookie', staffCookie);
   const driverRow = fleet.body.find((row: { id: string }) => row.id === assigned.resource_id);
   assert.equal(driverRow.driverName, 'Rafiq Islam');
+  assert.equal(driverRow.driverPhotoKey, 'https://example.com/rafiq.jpg');
 
   const { rows: [assignment] } = await pool.query<{ name: string; phone: string }>(`
     SELECT driver.name, driver.phone FROM resource_reservations reservation

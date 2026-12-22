@@ -95,15 +95,16 @@ export function EligibilityInput({ id, current }: { id: string; current: string 
 
 const fieldStyle = { minHeight: 0, padding: '.3rem .4rem', fontSize: '.8rem' };
 
-/** Edits a driver's name/phone or a vehicle's model/plate inline. */
-export function ProfileEditor({ id, kind, driverName, driverPhone, vehicleModel, vehiclePlate }: {
-  id: string; kind: string; driverName: string | null; driverPhone: string | null;
+/** Edits a driver's name/phone/photo or a vehicle's model/plate inline. */
+export function ProfileEditor({ id, kind, driverName, driverPhone, driverPhotoKey, vehicleModel, vehiclePlate }: {
+  id: string; kind: string; driverName: string | null; driverPhone: string | null; driverPhotoKey: string | null;
   vehicleModel: string | null; vehiclePlate: string | null;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(driverName ?? '');
   const [phone, setPhone] = useState(driverPhone ?? '');
+  const [photoKey, setPhotoKey] = useState(driverPhotoKey ?? '');
   const [model, setModel] = useState(vehicleModel ?? '');
   const [plate, setPlate] = useState(vehiclePlate ?? '');
   const [pending, setPending] = useState(false);
@@ -115,7 +116,7 @@ export function ProfileEditor({ id, kind, driverName, driverPhone, vehicleModel,
     setPending(true);
     setError('');
     try {
-      if (kind === 'driver') await api(`ops/fleet/${id}/driver-profile`, { body: { name, phone } });
+      if (kind === 'driver') await api(`ops/fleet/${id}/driver-profile`, { body: { name, phone, photoKey: photoKey || undefined } });
       else await api(`ops/fleet/${id}/vehicle-profile`, { body: { model, plate } });
       setOpen(false);
       router.refresh();
@@ -140,6 +141,7 @@ export function ProfileEditor({ id, kind, driverName, driverPhone, vehicleModel,
       ? <>
         <input required placeholder="Name" value={name} onChange={event => setName(event.target.value)} style={fieldStyle} />
         <input required placeholder="Phone (01…)" value={phone} onChange={event => setPhone(event.target.value)} style={fieldStyle} />
+        <input placeholder="Photo URL (optional)" value={photoKey} onChange={event => setPhotoKey(event.target.value)} style={fieldStyle} />
       </>
       : <>
         <input required placeholder="Model" value={model} onChange={event => setModel(event.target.value)} style={fieldStyle} />

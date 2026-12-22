@@ -34,6 +34,7 @@ const fleetRead = `
       AND reservation.occupied_window @> now()) AS "inMaintenance",
     driver.name AS "driverName", driver.name_bn AS "driverNameBn", driver.phone AS "driverPhone",
     driver.license_number AS "driverLicenseNumber", driver.license_expiry AS "driverLicenseExpiry",
+    driver.photo_key AS "driverPhotoKey",
     vehicle.model AS "vehicleModel", vehicle.plate AS "vehiclePlate", vehicle.color AS "vehicleColor"
   FROM resources resource
   LEFT JOIN resource_reservations reservation ON reservation.resource_type = resource.kind
@@ -41,7 +42,7 @@ const fleetRead = `
   LEFT JOIN driver_profiles driver ON driver.resource_id = resource.id
   LEFT JOIN vehicle_profiles vehicle ON vehicle.resource_id = resource.id
   GROUP BY resource.id, driver.name, driver.name_bn, driver.phone, driver.license_number, driver.license_expiry,
-    vehicle.model, vehicle.plate, vehicle.color
+    driver.photo_key, vehicle.model, vehicle.plate, vehicle.color
 `;
 
 @Controller('ops')
@@ -143,19 +144,26 @@ export class CatalogController {
     const licenseNumber = typeof input?.licenseNumber === 'string' && input.licenseNumber.trim()
       ? input.licenseNumber.trim().slice(0, 40) : null;
     const licenseExpiry = input?.licenseExpiry == null ? null : this.isoDate(input.licenseExpiry);
+    // An opaque pointer to wherever the photo is hosted (external URL, or a storage key once real
+    // object storage is introduced) -- there's no upload pipeline in this codebase, so ops pastes
+    // a reference rather than uploading a file.
+    if (input?.photoKey !== undefined && input.photoKey !== null && typeof input.photoKey !== 'string') {
+      throw new BadRequestException('INVALID_DRIVER_PROFILE');
+    }
+    const photoKey = typeof input?.photoKey === 'string' && input.photoKey.trim() ? input.photoKey.trim().slice(0, 500) : null;
     const { rows: before } = await this.database.pool.query<{ name: string; phone: string }>(
       'SELECT name, phone FROM driver_profiles WHERE resource_id = $1', [id]);
     const { rows } = await this.database.pool.query(`
-      INSERT INTO driver_profiles (resource_id, name, name_bn, phone, license_number, license_expiry)
-      SELECT $1, $2, $3, $4, $5, $6::date WHERE EXISTS (SELECT 1 FROM resources WHERE id = $1 AND kind = 'driver')
+      INSERT INTO driver_profiles (resource_id, name, name_bn, phone, license_number, license_expiry, photo_key)
+      SELECT $1, $2, $3, $4, $5, $6::date, $7 WHERE EXISTS (SELECT 1 FROM resources WHERE id = $1 AND kind = 'driver')
       ON CONFLICT (resource_id) DO UPDATE SET
-        name = $2, name_bn = $3, phone = $4, license_number = $5, license_expiry = $6::date, updated_at = now()
+        name = $2, name_bn = $3, phone = $4, license_number = $5, license_expiry = $6::date, photo_key = $7, updated_at = now()
       RETURNING resource_id
-    `, [id, name, nameBn, phone, licenseNumber, licenseExpiry]);
+    `, [id, name, nameBn, phone, licenseNumber, licenseExpiry, photoKey]);
     if (!rows[0]) throw new NotFoundException();
     await recordAudit(this.database.pool, staff, 'fleet.driver_profile_updated', 'resource', id,
       { before: before[0] ?? null, after: { name, phone } });
-    return { resourceId: id, name, nameBn, phone, licenseNumber, licenseExpiry };
+    return { resourceId: id, name, nameBn, phone, licenseNumber, licenseExpiry, photoKey };
   }
 
   @Post('fleet/:id/vehicle-profile')

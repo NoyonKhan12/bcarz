@@ -8,7 +8,8 @@ export const metadata = { title: 'Fleet | bCarz console' };
 type Resource = {
   id: string; kind: string; branch: string; vehicleClass: string | null; enabled: boolean;
   eligibleUntil: string | null; busyNow: string; upcoming: string; inMaintenance: string;
-  driverName: string | null; driverPhone: string | null; vehicleModel: string | null; vehiclePlate: string | null;
+  driverName: string | null; driverPhone: string | null; driverPhotoKey: string | null;
+  vehicleModel: string | null; vehiclePlate: string | null;
 };
 
 export default async function FleetPage() {
@@ -29,7 +30,7 @@ export default async function FleetPage() {
           <td><strong>{row.kind === 'vehicle' ? row.vehicleClass : 'Driver'}</strong><br />
             <span className="muted mono">{shortId(row.id)}…</span></td>
           <td><ProfileEditor id={row.id} kind={row.kind} driverName={row.driverName} driverPhone={row.driverPhone}
-            vehicleModel={row.vehicleModel} vehiclePlate={row.vehiclePlate} /></td>
+            driverPhotoKey={row.driverPhotoKey} vehicleModel={row.vehicleModel} vehiclePlate={row.vehiclePlate} /></td>
           <td>{row.branch}</td>
           <td><EligibilityInput id={row.id} current={row.eligibleUntil} /><br />
             <span className="muted">{row.eligibleUntil === null ? 'indefinite' : dhaka(row.eligibleUntil)}</span></td>
