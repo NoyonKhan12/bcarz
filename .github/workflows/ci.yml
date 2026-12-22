@@ -57,6 +57,7 @@ jobs:
                    infra/migrations/024_driver_photo.sql; do
             PGPASSWORD=local-bcarz psql -h localhost -p 55432 -U bcarz -d bcarz -v ON_ERROR_STOP=1 -f "$f"
           done
+          PGPASSWORD=local-bcarz psql -h localhost -p 55432 -U bcarz -d bcarz -v ON_ERROR_STOP=1 -f infra/local-catalog.sql
 
       - name: Lint
         run: pnpm --filter @bcarz/backend lint && pnpm --filter @bcarz/web lint
@@ -78,3 +79,31 @@ jobs:
 
       - name: Integration tests
         run: pnpm test:integration
+
+      - name: Install Playwright browser
+        run: pnpm --filter @bcarz/web exec playwright install --with-deps chromium
+
+      - name: Start API, worker, and web for end-to-end test
+        run: |
+          node apps/backend/dist/main.js > /tmp/api.log 2>&1 &
+          node apps/backend/dist/worker.js > /tmp/worker.log 2>&1 &
+          (cd apps/web && PORT=3300 API_ORIGIN=http://127.0.0.1:4000 npm start) > /tmp/web.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:4000/v1/health >/dev/null && break; sleep 1; done
+          curl -sf http://127.0.0.1:4000/v1/health || { echo "::error::API did not become healthy"; cat /tmp/api.log; exit 1; }
+          for i in $(seq 1 30); do curl -sf http://localhost:3300/ -o /dev/null && break; sleep 1; done
+          curl -sf http://localhost:3300/ -o /dev/null || { echo "::error::Web did not become healthy"; cat /tmp/web.log; exit 1; }
+
+      - name: End-to-end test
+        run: pnpm --filter @bcarz/web test:e2e
+
+      - name: Upload end-to-end test artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            apps/web/test-results
+            /tmp/api.log
+            /tmp/worker.log
+            /tmp/web.log
+          retention-days: 7

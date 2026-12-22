@@ -7,7 +7,8 @@
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint .",
-    "generate:api-types": "openapi-typescript ../../contracts/openapi.json -o app/api-types.ts"
+    "generate:api-types": "openapi-typescript ../../contracts/openapi.json -o app/api-types.ts",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "leaflet": "1.9.4",
@@ -17,6 +18,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.66.1",
     "@types/leaflet": "1.9.21",
     "@types/node": "20.19.43",
     "@types/react": "19.3.0",
