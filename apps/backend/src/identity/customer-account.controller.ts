@@ -1,10 +1,12 @@
 import { createHmac, randomBytes, randomInt } from 'node:crypto';
 import {
-  BadRequestException, Body, ConflictException, Controller, ForbiddenException,
-  Get, Header, Headers, HttpException, Patch, Post, Res, UnauthorizedException,
+  BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException,
+  Get, Header, Headers, HttpException, NotFoundException, Param, Patch, Post, Res, UnauthorizedException,
 } from '@nestjs/common';
 import { Database } from '../database.js';
 import { normalizePhone } from '../domain.js';
+import { checkRateLimit } from '../rate-limit.js';
+import { tripLocation } from '../trip-locations.js';
 import { verifyPhone } from './phone-verification.js';
 import { Payments } from '../payments.js';
 import { identityGrantCookie, readAuthCookie, setCustomerSession, setIdentityGrant, tokenHash } from './customer-session.js';
@@ -15,6 +17,7 @@ import { CustomerIdentity } from './customer-identity.js';
 
 type Input = Record<string, unknown>;
 
+const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const otpKey = randomBytes(32);
 const otpHash = (phone: string, code: string) =>
   createHmac('sha256', otpKey).update(phone + ':' + code).digest('hex');
@@ -213,5 +216,113 @@ export class CustomerAccountController {
     }
     response.cookie('bcarz_session', '', { httpOnly: true, sameSite: 'strict', secure: origin?.startsWith('https:'), path: '/', maxAge: 0 });
     return { signedOut: true };
+  }
+
+  @Post('customer-inquiries')
+  @Header('Cache-Control', 'no-store')
+  async inquiry(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
+    @Body() input: Input) {
+    requireSameOrigin(origin);
+    const customerId = await this.identity.customer(cookie);
+    if (!(await checkRateLimit(this.database.pool, 'inquiry', customerId, 10, 300))) throw new HttpException('INQUIRY_RATE_LIMIT', 429);
+    const kind = input?.kind;
+    const subject = typeof input?.subject === 'string' ? input.subject.trim() : '';
+    const organization = typeof input?.organization === 'string' ? input.organization.trim() : '';
+    const message = typeof input?.message === 'string' ? input.message.trim() : '';
+    const key = input?.requestKey;
+    if ((kind !== 'support' && kind !== 'business') || typeof key !== 'string' || !uuid.test(key) ||
+        subject.length < 2 || subject.length > 120 || message.length < 10 || message.length > 2000 ||
+        (kind === 'business' && (organization.length < 2 || organization.length > 120))) {
+      throw new BadRequestException('INVALID_INQUIRY');
+    }
+    const parameters = [customerId, key, kind, subject, kind === 'business' ? organization : null, message];
+    const client = await this.database.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT id FROM customers WHERE id = $1 FOR UPDATE', [customerId]);
+      const existing = await client.query<{ id: string; matches: boolean }>(`
+        SELECT id, kind = $3 AND subject = $4 AND organization IS NOT DISTINCT FROM $5::text AND message = $6 AS matches
+        FROM customer_inquiries WHERE customer_id = $1 AND request_key = $2
+      `, parameters);
+      if (existing.rows[0]) {
+        if (!existing.rows[0].matches) throw new ConflictException('INQUIRY_REQUEST_CONFLICT');
+        await client.query('COMMIT');
+        return { id: existing.rows[0].id };
+      }
+      const recent = await client.query(`
+        SELECT 1 FROM customer_inquiries WHERE customer_id = $1 AND created_at >= now() - interval '1 hour'
+        OFFSET 4 LIMIT 1
+      `, [customerId]);
+      if (recent.rowCount) throw new HttpException('INQUIRY_RATE_LIMIT', 429);
+      const { rows } = await client.query<{ id: string }>(`
+        INSERT INTO customer_inquiries (customer_id, request_key, kind, subject, organization, message)
+        VALUES ($1, $2, $3, $4, $5, $6) RETURNING id
+      `, parameters);
+      await client.query('COMMIT');
+      return { id: rows[0].id };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  @Get('saved-addresses')
+  @Header('Cache-Control', 'no-store')
+  async savedAddresses(@Headers('cookie') cookie: string | undefined) {
+    const customerId = await this.identity.customer(cookie);
+    const { rows } = await this.database.pool.query(
+      'SELECT id, label, address, pin FROM saved_addresses WHERE customer_id = $1 ORDER BY created_at, id', [customerId],
+    );
+    return rows;
+  }
+
+  @Post('saved-addresses')
+  @Header('Cache-Control', 'no-store')
+  async saveAddress(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
+    @Body() input: Input) {
+    requireSameOrigin(origin);
+    const customerId = await this.identity.customer(cookie);
+    const label = typeof input?.label === 'string' ? input.label.trim() : '';
+    const location = tripLocation(input, 'bangladesh');
+    if (label.length < 2 || label.length > 60 || /\p{Cc}/u.test(label) ||
+        !location || location.address.length > 120) throw new BadRequestException('INVALID_SAVED_ADDRESS');
+
+    const client = await this.database.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT id FROM customers WHERE id = $1 FOR UPDATE', [customerId]);
+      const existing = await client.query(
+        'SELECT id, label, address, pin FROM saved_addresses WHERE customer_id = $1 AND label = $2',
+        [customerId, label],
+      );
+      if (existing.rows[0]) throw new ConflictException('SAVED_ADDRESS_LABEL_EXISTS');
+      const limit = await client.query('SELECT 1 FROM saved_addresses WHERE customer_id = $1 OFFSET 19 LIMIT 1', [customerId]);
+      if (limit.rowCount) throw new ConflictException('SAVED_ADDRESS_LIMIT');
+      const { rows } = await client.query(`
+        INSERT INTO saved_addresses (customer_id, label, address, pin) VALUES ($1, $2, $3, $4::jsonb)
+        RETURNING id, label, address, pin
+      `, [customerId, label, location.address, location.pin ? JSON.stringify(location.pin) : null]);
+      await client.query('COMMIT');
+      return rows[0];
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  @Delete('saved-addresses/:id')
+  @Header('Cache-Control', 'no-store')
+  async deleteAddress(@Headers('origin') origin: string | undefined, @Headers('cookie') cookie: string | undefined,
+    @Param('id') id: string) {
+    requireSameOrigin(origin);
+    const customerId = await this.identity.customer(cookie);
+    if (!uuid.test(id)) throw new NotFoundException();
+    const { rowCount } = await this.database.pool.query('DELETE FROM saved_addresses WHERE id = $1 AND customer_id = $2', [id, customerId]);
+    if (!rowCount) throw new NotFoundException();
+    return { deleted: true };
   }
 }
