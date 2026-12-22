@@ -2,6 +2,7 @@ import {
   BadRequestException, Body, ConflictException, Controller, Get, Headers,
   NotFoundException, Param, Post, Query,
 } from '@nestjs/common';
+import { ApiQuery } from '@nestjs/swagger';
 import { Database } from './database.js';
 import type { QueryResultRow } from 'pg';
 import { Staff } from './identity/staff.js';
@@ -92,6 +93,9 @@ export class OpsConsoleController {
   }
 
   @Get('bookings')
+  @ApiQuery({ name: 'status', required: false })
+  @ApiQuery({ name: 'q', required: false })
+  @ApiQuery({ name: 'before', required: false })
   async bookings(@Headers('cookie') cookie: string | undefined,
     @Query('status') status?: string, @Query('q') q?: string, @Query('before') before?: string) {
     await this.staff(cookie);
@@ -209,6 +213,8 @@ export class OpsConsoleController {
   }
 
   @Get('inquiries')
+  @ApiQuery({ name: 'status', required: false })
+  @ApiQuery({ name: 'before', required: false })
   async inquiries(@Headers('cookie') cookie: string | undefined,
     @Query('status') status?: string, @Query('before') before?: string) {
     await this.staff(cookie);
@@ -285,6 +291,7 @@ export class OpsConsoleController {
   }
 
   @Get('customers')
+  @ApiQuery({ name: 'q', required: false })
   async customers(@Headers('cookie') cookie: string | undefined, @Query('q') q?: string) {
     await this.staff(cookie);
     const search = q && q.length >= 2 && q.length <= 40 ? q.trim() : null;
@@ -327,6 +334,7 @@ export class OpsConsoleController {
   }
 
   @Get('audit')
+  @ApiQuery({ name: 'entity', required: false })
   async audit(@Headers('cookie') cookie: string | undefined, @Query('entity') entity?: string) {
     await this.staff(cookie);
     if (entity !== undefined && !slug.test(entity)) throw new BadRequestException('INVALID_ENTITY_FILTER');

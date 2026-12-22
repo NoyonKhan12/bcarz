@@ -64,6 +64,15 @@ jobs:
       - name: Typecheck and build
         run: pnpm -r build
 
+      - name: Check OpenAPI contract and generated web client are up to date
+        run: |
+          pnpm --filter @bcarz/backend generate:openapi
+          pnpm --filter @bcarz/web generate:api-types
+          git diff --exit-code -- contracts/openapi.json apps/web/app/api-types.ts || {
+            echo "::error::contracts/openapi.json or apps/web/app/api-types.ts is out of date. Run 'pnpm --filter @bcarz/backend build && pnpm --filter @bcarz/backend generate:openapi && pnpm --filter @bcarz/web generate:api-types' and commit the result.";
+            exit 1;
+          }
+
       - name: Unit tests
         run: pnpm test
 

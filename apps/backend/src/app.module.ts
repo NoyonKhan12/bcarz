@@ -1,4 +1,5 @@
 import { BadRequestException, Controller, Get, Module, Query } from '@nestjs/common';
+import { ApiQuery } from '@nestjs/swagger';
 import { Database } from './database.js';
 import { DatabaseModule } from './database.module.js';
 import { BillingModule } from './billing/billing.module.js';
@@ -41,6 +42,10 @@ class AvailabilityController {
   constructor(private readonly database: Database) {}
 
   @Get()
+  @ApiQuery({ name: 'service', type: String })
+  @ApiQuery({ name: 'pickup', type: String })
+  @ApiQuery({ name: 'destination', type: String })
+  @ApiQuery({ name: 'at', type: String, description: 'ISO 8601 UTC timestamp' })
   async search(@Query('service') service: unknown, @Query('pickup') pickup: unknown,
     @Query('destination') destination: unknown, @Query('at') at: unknown) {
     const zone = /^[a-z0-9-]{1,48}$/;

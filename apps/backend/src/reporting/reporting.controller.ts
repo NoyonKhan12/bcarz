@@ -1,4 +1,5 @@
 import { BadRequestException, Controller, Get, Headers, Query } from '@nestjs/common';
+import { ApiQuery } from '@nestjs/swagger';
 import { Database } from '../database.js';
 import { Staff } from '../identity/staff.js';
 import type { StaffIdentity } from '../identity/staff-auth.js';
@@ -98,6 +99,7 @@ export class ReportingController {
   }
 
   @Get('outbox')
+  @ApiQuery({ name: 'state', required: false })
   async outbox(@Headers('cookie') cookie: string | undefined, @Query('state') state?: string) {
     await this.staff(cookie);
     if (state !== undefined && !['pending', 'failed', 'completed'].includes(state)) throw new BadRequestException('INVALID_STATE_FILTER');

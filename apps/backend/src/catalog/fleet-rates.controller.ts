@@ -1,6 +1,7 @@
 import {
   BadRequestException, Body, ConflictException, Controller, Get, Headers, NotFoundException, Param, Post, Query,
 } from '@nestjs/common';
+import { ApiQuery } from '@nestjs/swagger';
 import { Database } from '../database.js';
 import { Staff } from '../identity/staff.js';
 import { recordAudit } from '../identity/staff-auth.js';
@@ -253,6 +254,10 @@ export class CatalogController {
   }
 
   @Get('rates')
+  @ApiQuery({ name: 'service', required: false })
+  @ApiQuery({ name: 'published', required: false })
+  @ApiQuery({ name: 'q', required: false })
+  @ApiQuery({ name: 'page', required: false })
   async rates(@Headers('cookie') cookie: string | undefined, @Query('service') service?: string,
     @Query('published') published?: string, @Query('q') q?: string, @Query('page') page?: string) {
     await this.staff(cookie);

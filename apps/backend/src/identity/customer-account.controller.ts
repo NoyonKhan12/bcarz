@@ -3,6 +3,7 @@ import {
   BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException,
   Get, Header, Headers, HttpException, NotFoundException, Param, Patch, Post, Res, UnauthorizedException,
 } from '@nestjs/common';
+import { ApiResponse } from '@nestjs/swagger';
 import { Database } from '../database.js';
 import { normalizePhone } from '../domain.js';
 import { checkRateLimit } from '../rate-limit.js';
@@ -140,6 +141,22 @@ export class CustomerAccountController {
 
   @Get('auth/session')
   @Header('Cache-Control', 'no-store')
+  @ApiResponse({
+    status: 200,
+    schema: {
+      type: 'object',
+      properties: {
+        verified: { type: 'boolean', enum: [true] },
+        demo: { type: 'boolean' },
+        onlinePayments: { type: 'boolean' },
+        phoneHint: { type: 'string' },
+        profileRequired: { type: 'boolean' },
+        fullName: { type: 'string', nullable: true },
+        language: { type: 'string', enum: ['en', 'bn'] },
+      },
+      required: ['verified', 'demo', 'onlinePayments', 'phoneHint', 'profileRequired', 'fullName', 'language'],
+    },
+  })
   async session(@Headers('cookie') cookie: string | undefined) {
     const customer = await this.identity.authenticatedCustomer(cookie);
     return {

@@ -3,3 +3,7 @@ packages:
 
 allowBuilds:
   "@nestjs/core": true
+  # swagger-ui-dist (pulled in by @nestjs/swagger) depends on this analytics/telemetry
+  # package; we don't want its postinstall phoning home, so it stays explicitly denied
+  # rather than just unconfigured (which would re-prompt on every install).
+  "@scarf/scarf": false

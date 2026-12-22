@@ -1,0 +1,1681 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/v1/availability": {
+      "get": {
+        "operationId": "AvailabilityController_search",
+        "parameters": [
+          {
+            "name": "at",
+            "required": true,
+            "in": "query",
+            "description": "ISO 8601 UTC timestamp",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "destination",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pickup",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "service",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Availability"
+        ]
+      }
+    },
+    "/v1/ops/overview": {
+      "get": {
+        "operationId": "OpsConsoleController_overview",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "OpsConsole"
+        ]
+      }
+    },
+    "/v1/ops/bookings": {
+      "get": {
+        "operationId": "OpsConsoleController_bookings",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "OpsConsole"
+        ]
+      }
+    },
+    "/v1/ops/bookings/{id}": {
+      "get": {
+        "operationId": "OpsConsoleController_booking",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "OpsConsole"
+        ]
+      }
+    },
+    "/v1/ops/bookings/{id}/cancellation": {
+      "post": {
+        "operationId": "OpsConsoleController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "OpsConsole"
+        ]
+      }
+    },
+    "/v1/ops/inquiries": {
+      "get": {
+        "operationId": "OpsConsoleController_inquiries",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "OpsConsole"
+        ]
+      }
+    },
+    "/v1/ops/inquiries/{id}/closure": {
+      "post": {
+        "operationId": "OpsConsoleController_closeInquiry",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "OpsConsole"
+        ]
+      }
+    },
+    "/v1/ops/payments": {
+      "get": {
+        "operationId": "OpsConsoleController_paymentOverview",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "OpsConsole"
+        ]
+      }
+    },
+    "/v1/ops/customers": {
+      "get": {
+        "operationId": "OpsConsoleController_customers",
+        "parameters": [
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "OpsConsole"
+        ]
+      }
+    },
+    "/v1/ops/customers/{id}": {
+      "get": {
+        "operationId": "OpsConsoleController_customer",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "OpsConsole"
+        ]
+      }
+    },
+    "/v1/ops/audit": {
+      "get": {
+        "operationId": "OpsConsoleController_audit",
+        "parameters": [
+          {
+            "name": "entity",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "OpsConsole"
+        ]
+      }
+    },
+    "/v1/ops/staff": {
+      "get": {
+        "operationId": "OpsConsoleController_staffList",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "OpsConsole"
+        ]
+      },
+      "post": {
+        "operationId": "OpsConsoleController_addStaff",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "OpsConsole"
+        ]
+      }
+    },
+    "/v1/ops/staff/{id}/state": {
+      "post": {
+        "operationId": "OpsConsoleController_staffState",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "OpsConsole"
+        ]
+      }
+    },
+    "/v1/health": {
+      "get": {
+        "operationId": "HealthController_health",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Health"
+        ]
+      }
+    },
+    "/v1/ready": {
+      "get": {
+        "operationId": "HealthController_ready",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Health"
+        ]
+      }
+    },
+    "/v1/auth/phone/challenges": {
+      "post": {
+        "operationId": "CustomerAccountController_challenge",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "CustomerAccount"
+        ]
+      }
+    },
+    "/v1/auth/phone/verification": {
+      "post": {
+        "operationId": "CustomerAccountController_verify",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "CustomerAccount"
+        ]
+      }
+    },
+    "/v1/auth/session": {
+      "get": {
+        "operationId": "CustomerAccountController_session",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "verified": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "demo": {
+                      "type": "boolean"
+                    },
+                    "onlinePayments": {
+                      "type": "boolean"
+                    },
+                    "phoneHint": {
+                      "type": "string"
+                    },
+                    "profileRequired": {
+                      "type": "boolean"
+                    },
+                    "fullName": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "language": {
+                      "type": "string",
+                      "enum": [
+                        "en",
+                        "bn"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "verified",
+                    "demo",
+                    "onlinePayments",
+                    "phoneHint",
+                    "profileRequired",
+                    "fullName",
+                    "language"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "CustomerAccount"
+        ]
+      }
+    },
+    "/v1/auth/profile": {
+      "get": {
+        "operationId": "CustomerAccountController_profile",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "CustomerAccount"
+        ]
+      },
+      "post": {
+        "operationId": "CustomerAccountController_completeProfile",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "CustomerAccount"
+        ]
+      },
+      "patch": {
+        "operationId": "CustomerAccountController_editProfile",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "CustomerAccount"
+        ]
+      }
+    },
+    "/v1/auth/logout": {
+      "post": {
+        "operationId": "CustomerAccountController_logout",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "CustomerAccount"
+        ]
+      }
+    },
+    "/v1/customer-inquiries": {
+      "post": {
+        "operationId": "CustomerAccountController_inquiry",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "CustomerAccount"
+        ]
+      }
+    },
+    "/v1/saved-addresses": {
+      "get": {
+        "operationId": "CustomerAccountController_savedAddresses",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "CustomerAccount"
+        ]
+      },
+      "post": {
+        "operationId": "CustomerAccountController_saveAddress",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "CustomerAccount"
+        ]
+      }
+    },
+    "/v1/saved-addresses/{id}": {
+      "delete": {
+        "operationId": "CustomerAccountController_deleteAddress",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "CustomerAccount"
+        ]
+      }
+    },
+    "/v1/auth/email/challenges": {
+      "post": {
+        "operationId": "CustomerSignInController_emailChallenge",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "CustomerSignIn"
+        ]
+      }
+    },
+    "/v1/auth/email/verification": {
+      "post": {
+        "operationId": "CustomerSignInController_emailVerify",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "CustomerSignIn"
+        ]
+      }
+    },
+    "/v1/auth/oauth/{provider}/start": {
+      "post": {
+        "operationId": "CustomerSignInController_oauthStart",
+        "parameters": [
+          {
+            "name": "provider",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "CustomerSignIn"
+        ]
+      }
+    },
+    "/v1/auth/oauth/google/callback": {
+      "get": {
+        "operationId": "CustomerSignInController_googleCallback",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "CustomerSignIn"
+        ]
+      }
+    },
+    "/v1/auth/oauth/apple/callback": {
+      "post": {
+        "operationId": "CustomerSignInController_appleCallback",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "CustomerSignIn"
+        ]
+      }
+    },
+    "/v1/auth/identity/pending": {
+      "get": {
+        "operationId": "CustomerSignInController_pendingIdentity",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "CustomerSignIn"
+        ]
+      }
+    },
+    "/v1/ops/auth/login": {
+      "post": {
+        "operationId": "OpsAuthController_login",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "OpsAuth"
+        ]
+      }
+    },
+    "/v1/ops/auth/mfa/verification": {
+      "post": {
+        "operationId": "OpsAuthController_mfaVerification",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "OpsAuth"
+        ]
+      }
+    },
+    "/v1/ops/auth/session": {
+      "get": {
+        "operationId": "OpsAuthController_session",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "OpsAuth"
+        ]
+      }
+    },
+    "/v1/ops/auth/logout": {
+      "post": {
+        "operationId": "OpsAuthController_logout",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "OpsAuth"
+        ]
+      }
+    },
+    "/v1/ops/auth/mfa/enroll": {
+      "post": {
+        "operationId": "OpsAuthController_mfaEnroll",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "OpsAuth"
+        ]
+      }
+    },
+    "/v1/ops/auth/mfa/confirm": {
+      "post": {
+        "operationId": "OpsAuthController_mfaConfirm",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "OpsAuth"
+        ]
+      }
+    },
+    "/v1/ops/auth/mfa/disable": {
+      "post": {
+        "operationId": "OpsAuthController_mfaDisable",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "OpsAuth"
+        ]
+      }
+    },
+    "/v1/ops/fleet": {
+      "get": {
+        "operationId": "CatalogController_fleet",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      },
+      "post": {
+        "operationId": "CatalogController_addFleet",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
+    "/v1/ops/fleet/{id}/state": {
+      "post": {
+        "operationId": "CatalogController_fleetState",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
+    "/v1/ops/fleet/{id}/driver-profile": {
+      "post": {
+        "operationId": "CatalogController_setDriverProfile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
+    "/v1/ops/fleet/{id}/vehicle-profile": {
+      "post": {
+        "operationId": "CatalogController_setVehicleProfile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
+    "/v1/ops/fleet/{id}/maintenance": {
+      "post": {
+        "operationId": "CatalogController_scheduleMaintenance",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      },
+      "get": {
+        "operationId": "CatalogController_listMaintenance",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
+    "/v1/ops/fleet/maintenance/{id}/release": {
+      "post": {
+        "operationId": "CatalogController_releaseMaintenance",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
+    "/v1/ops/rates": {
+      "get": {
+        "operationId": "CatalogController_rates",
+        "parameters": [
+          {
+            "name": "service",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "published",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      },
+      "post": {
+        "operationId": "CatalogController_addRate",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
+    "/v1/ops/rates/{id}/publication": {
+      "post": {
+        "operationId": "CatalogController_publishRate",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
+    "/v1/ops/rates/{id}/withdrawal": {
+      "post": {
+        "operationId": "CatalogController_withdrawRate",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Catalog"
+        ]
+      }
+    },
+    "/v1/booking-catalog": {
+      "get": {
+        "operationId": "QuoteController_catalog",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Quote"
+        ]
+      }
+    },
+    "/v1/map/address": {
+      "post": {
+        "operationId": "QuoteController_mapAddress",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Quote"
+        ]
+      }
+    },
+    "/v1/city-regions": {
+      "get": {
+        "operationId": "QuoteController_cityRegions",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Quote"
+        ]
+      }
+    },
+    "/v1/districts": {
+      "get": {
+        "operationId": "QuoteController_districts",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Quote"
+        ]
+      }
+    },
+    "/v1/airports": {
+      "get": {
+        "operationId": "QuoteController_airports",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Quote"
+        ]
+      }
+    },
+    "/v1/districts/{district}/regions": {
+      "get": {
+        "operationId": "QuoteController_districtRegions",
+        "parameters": [
+          {
+            "name": "district",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Quote"
+        ]
+      }
+    },
+    "/v1/booking-zones": {
+      "get": {
+        "operationId": "QuoteController_zones",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Quote"
+        ]
+      }
+    },
+    "/v1/quotes": {
+      "post": {
+        "operationId": "QuoteController_quote",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Quote"
+        ]
+      }
+    },
+    "/v1/driver/auth/challenges": {
+      "post": {
+        "operationId": "DriverController_challenge",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Driver"
+        ]
+      }
+    },
+    "/v1/driver/auth/verification": {
+      "post": {
+        "operationId": "DriverController_verify",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Driver"
+        ]
+      }
+    },
+    "/v1/driver/auth/session": {
+      "get": {
+        "operationId": "DriverController_session",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Driver"
+        ]
+      }
+    },
+    "/v1/driver/auth/logout": {
+      "post": {
+        "operationId": "DriverController_logout",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Driver"
+        ]
+      }
+    },
+    "/v1/driver/jobs": {
+      "get": {
+        "operationId": "DriverController_jobs",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Driver"
+        ]
+      }
+    },
+    "/v1/driver/jobs/{id}/events": {
+      "post": {
+        "operationId": "DriverController_submitEvent",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Driver"
+        ]
+      }
+    },
+    "/v1/ops/bookings/{id}/assignments": {
+      "post": {
+        "operationId": "DispatchOpsController_assign",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "DispatchOps"
+        ]
+      },
+      "get": {
+        "operationId": "DispatchOpsController_history",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "DispatchOps"
+        ]
+      }
+    },
+    "/v1/ops/bookings/{id}/trip-events": {
+      "get": {
+        "operationId": "DispatchOpsController_tripEvents",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "DispatchOps"
+        ]
+      }
+    },
+    "/v1/ops/bookings/{id}/trip-events/{eventId}/resolution": {
+      "post": {
+        "operationId": "DispatchOpsController_resolveTripIncident",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "DispatchOps"
+        ]
+      }
+    },
+    "/v1/finance/payments/{id}/refunds": {
+      "post": {
+        "operationId": "FinanceController_createRefund",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Finance"
+        ]
+      },
+      "get": {
+        "operationId": "FinanceController_listRefunds",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Finance"
+        ]
+      }
+    },
+    "/v1/ops/metrics": {
+      "get": {
+        "operationId": "ReportingController_metrics",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Reporting"
+        ]
+      }
+    },
+    "/v1/ops/outbox": {
+      "get": {
+        "operationId": "ReportingController_outbox",
+        "parameters": [
+          {
+            "name": "state",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Reporting"
+        ]
+      }
+    },
+    "/v1/bookings": {
+      "get": {
+        "operationId": "BookingController_bookings",
+        "parameters": [
+          {
+            "name": "before",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Booking"
+        ]
+      },
+      "post": {
+        "operationId": "BookingController_hold",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Booking"
+        ]
+      }
+    },
+    "/v1/bookings/{id}": {
+      "get": {
+        "operationId": "BookingController_booking",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Booking"
+        ]
+      }
+    },
+    "/v1/bookings/{id}/changes": {
+      "post": {
+        "operationId": "BookingController_proposeChange",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Booking"
+        ]
+      }
+    },
+    "/v1/bookings/{id}/changes/{changeId}/acceptance": {
+      "post": {
+        "operationId": "BookingController_acceptChange",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "changeId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Booking"
+        ]
+      }
+    },
+    "/v1/bookings/{id}/assignment": {
+      "get": {
+        "operationId": "BookingController_assignment",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Booking"
+        ]
+      }
+    },
+    "/v1/bookings/{id}/payment-attempts": {
+      "post": {
+        "operationId": "BookingController_openPayment",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Booking"
+        ]
+      }
+    },
+    "/v1/webhooks/sslcommerz": {
+      "post": {
+        "operationId": "BookingController_paymentNotification",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Booking"
+        ]
+      }
+    },
+    "/v1/payments/sslcommerz/return": {
+      "post": {
+        "operationId": "BookingController_paymentReturn",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Booking"
+        ]
+      }
+    },
+    "/v1/bookings/{id}/cancellations": {
+      "post": {
+        "operationId": "BookingController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Booking"
+        ]
+      }
+    },
+    "/v1/bookings/{id}/demo-payment": {
+      "post": {
+        "operationId": "BookingController_demoPayment",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Booking"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "bCarz API",
+    "description": "Booking, dispatch, billing, and ops console API for bCarz.",
+    "version": "1.0",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "securitySchemes": {
+      "customerSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "bcarz_session"
+      },
+      "staffSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "bcarz_staff_session"
+      },
+      "driverSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "bcarz_driver_session"
+      }
+    },
+    "schemas": {}
+  }
+}

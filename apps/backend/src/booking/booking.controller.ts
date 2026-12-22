@@ -2,6 +2,7 @@ import {
   BadRequestException, Body, ConflictException, Controller, ForbiddenException,
   Get, Header, Headers, HttpCode, HttpException, NotFoundException, Param, Post, Query, Res,
 } from '@nestjs/common';
+import { ApiQuery } from '@nestjs/swagger';
 import { Database } from '../database.js';
 import { logger } from '../logger.js';
 import { reserveQuote } from '../reservations.js';
@@ -50,6 +51,7 @@ export class BookingController {
 
   @Get('bookings')
   @Header('Cache-Control', 'no-store')
+  @ApiQuery({ name: 'before', required: false })
   async bookings(@Headers('cookie') cookie: string | undefined, @Query('before') before?: string) {
     const customer = await this.identity.customer(cookie);
     if (before !== undefined && (typeof before !== 'string' || !uuid.test(before))) {

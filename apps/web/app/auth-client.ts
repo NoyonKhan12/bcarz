@@ -1,4 +1,10 @@
-export type CustomerSession = { verified: true; demo: boolean; onlinePayments: boolean; phoneHint: string; profileRequired: boolean; fullName: string | null; language: 'en' | 'bn' };
+import type { operations } from './api-types.js';
+
+// Derived from the checked-in OpenAPI contract (contracts/openapi.json) instead of hand-written,
+// so it can't silently drift from what GET /v1/auth/session actually returns. See contracts/README.md
+// for why most other endpoints' bodies aren't typed from the contract yet.
+export type CustomerSession = operations['CustomerAccountController_session']['responses'][200]['content']['application/json'];
+
 export const bookingDraftKey = 'bcarz-booking-draft';
 
 export class ApiError extends Error {
