@@ -53,7 +53,10 @@ export async function insertQuote(pool: Pool, customerId: string, rateId: string
   // Jittered rather than a fixed "+1 hour" so two unrelated tests in different files running
   // concurrently don't land on near-identical windows and race for the same driver resource
   // (reserveQuote's driver pick isn't scoped to a route, so any enabled driver is a candidate).
-  const pickupAt = overrides.pickupAt ?? new Date(Date.now() + (60 + randomInt(0, 600)) * 60 * 1000);
+  // The window is wide (days, not hours) because every test run accumulates more driver rows
+  // in the shared resources table without ever cleaning them up, so a narrower range still
+  // collides often enough in practice once enough tests have run against the same database.
+  const pickupAt = overrides.pickupAt ?? new Date(Date.now() + (120 + randomInt(0, 20000)) * 60 * 1000);
   const expiresAt = overrides.expiresAt ?? new Date(Date.now() + 15 * 60 * 1000);
   const { rows: [quote] } = await pool.query<{ id: string }>(`
     INSERT INTO quotes (customer_id, rate_id, occupied_window, pickup_at, expires_at, cancellation_at, snapshot)
