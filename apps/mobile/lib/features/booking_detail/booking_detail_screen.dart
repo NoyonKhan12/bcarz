@@ -38,6 +38,9 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen>
   Timer? _ticker;
   bool _cancelling = false;
   String? _cancelError;
+  bool _rescheduling = false;
+  String? _rescheduleError;
+  bool _rescheduleTimeInvalid = false;
 
   @override
   void initState() {
@@ -124,6 +127,57 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen>
     if (booking != null && _cancellable(booking, session)) await _cancel();
   }
 
+  Future<void> _pickRescheduleTime() async {
+    if (_rescheduling) return;
+    final bangla = LanguageProvider.of(context) == AppLanguage.bn;
+    final nowDhakaLocal = nowDhaka;
+    final pickedDate = await showDatePicker(
+      context: context,
+      initialDate: nowDhakaLocal,
+      firstDate: nowDhakaLocal,
+      lastDate: nowDhakaLocal.add(const Duration(days: 60)),
+      locale: bangla ? const Locale('bn', 'BD') : const Locale('en', 'BD'),
+    );
+    if (pickedDate == null || !mounted) return;
+    final pickedTime = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(nowDhakaLocal),
+    );
+    if (pickedTime == null || !mounted) return;
+    final date =
+        '${pickedDate.year.toString().padLeft(4, '0')}-${pickedDate.month.toString().padLeft(2, '0')}-${pickedDate.day.toString().padLeft(2, '0')}';
+    final time =
+        '${pickedTime.hour.toString().padLeft(2, '0')}:${pickedTime.minute.toString().padLeft(2, '0')}';
+    final at = quoteInstant(date, time);
+    if (at == null) {
+      setState(() => _rescheduleTimeInvalid = true);
+      return;
+    }
+    setState(() {
+      _rescheduling = true;
+      _rescheduleError = null;
+      _rescheduleTimeInvalid = false;
+    });
+    try {
+      HapticFeedback.mediumImpact();
+      await ref
+          .read(bookingDetailProvider(widget.bookingId).notifier)
+          .reschedule(at);
+    } on ApiError catch (error) {
+      if (mounted) {
+        setState(
+          () => _rescheduleError = error.status == 401
+              ? 'SIGN_IN_REQUIRED'
+              : error.code,
+        );
+      }
+    } catch (_) {
+      if (mounted) setState(() => _rescheduleError = 'REQUEST_FAILED');
+    } finally {
+      if (mounted) setState(() => _rescheduling = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = bilingual(context);
@@ -162,6 +216,11 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen>
         ? ref.watch(bookingAssignmentProvider(widget.bookingId)).value
         : null;
     final canCancel = _cancellable(booking, session);
+    // Round-trip reschedule isn't offered here: shifting the outbound leg alone could violate
+    // the 24h outbound-to-return window the original booking's quote satisfied (web parity).
+    final canReschedule =
+        (booking.status == 'HELD' || booking.status == 'CONFIRMED') &&
+        booking.service != 'return';
     final scheme = Theme.of(context).colorScheme;
     final sections = [
       _BookingOverview(booking: booking, bangla: bangla),
@@ -186,7 +245,7 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen>
         onlinePayments: session.session?.onlinePayments ?? false,
         onPaid: controller.refresh,
       ),
-      if (canCancel || _cancelError != null)
+      if (canCancel || canReschedule || _cancelError != null || _rescheduleError != null)
         SectionCard(
           key: const ValueKey('manage'),
           title: t('Manage booking', 'বুকিং পরিচালনা'),
@@ -194,6 +253,29 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 12,
             children: [
+              if (canReschedule)
+                OutlinedButton.icon(
+                  onPressed: _rescheduling ? null : _pickRescheduleTime,
+                  icon: const Icon(Icons.schedule_outlined, size: 18),
+                  label: Text(
+                    _rescheduling
+                        ? t('Rescheduling…', 'সময় পরিবর্তন হচ্ছে…')
+                        : t('Change pickup time', 'যাত্রার সময় পরিবর্তন করুন'),
+                  ),
+                ),
+              if (_rescheduleTimeInvalid)
+                Text(
+                  t(
+                    'Choose a pickup time in the future.',
+                    'ভবিষ্যতের একটি সময় বেছে নিন।',
+                  ),
+                  style: TextStyle(color: scheme.error),
+                ),
+              if (_rescheduleError != null)
+                Text(
+                  messageForLanguage(_rescheduleError!, language),
+                  style: TextStyle(color: scheme.error),
+                ),
               if (canCancel)
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
 import { api, ApiError } from './auth-client';
 import { BookingId } from './booking-id';
 import { PaymentAction } from './payment-action';
@@ -8,6 +9,10 @@ import { airportDirectionForDestination, airportTransferLabels, tripDirectionLab
 import type { TripLocation } from './trip-map';
 
 type BookingStatus = 'HELD' | 'CONFIRMED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED' | 'EXPIRED' | 'NO_SHOW';
+// The backend embeds a region id in the stored snapshot for services that use one (see
+// catalog/quote.controller.ts's quote()); TripLocation itself doesn't declare it since not every
+// trip has one, but a reschedule needs to resend the exact same region the original quote used.
+type BookingLocation = TripLocation & { region?: string };
 type Booking = {
   id: string;
   booking_code: string;
@@ -21,8 +26,8 @@ type Booking = {
   vehicle_class: string;
   pickup_zone: string;
   destination_zone: string;
-  pickup_location: TripLocation | null;
-  dropoff_location: TripLocation | null;
+  pickup_location: BookingLocation | null;
+  dropoff_location: BookingLocation | null;
   total_paisa: string | null;
   advance_paisa: string | null;
   paid_paisa: string | null;
@@ -30,6 +35,57 @@ type Booking = {
   refunded_paisa: string | null;
   refunded_at: string | null;
 };
+
+function dhakaInstant(date: string, time: string): string | undefined {
+  if (!/^\d{4}-\d\d-\d\d$/.test(date) || !/^\d\d:\d\d$/.test(time)) return undefined;
+  const instant = new Date(date + 'T' + time + ':00+06:00');
+  return instant.getTime() > Date.now() ? instant.toISOString() : undefined;
+}
+
+function todayInDhaka(): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(new Date());
+  return ['year', 'month', 'day'].map(type => parts.find(part => part.type === type)?.value).join('-');
+}
+
+function RescheduleForm({ language, pending, onReschedule, onCancel }: {
+  language: 'en' | 'bn'; pending: boolean;
+  onReschedule: (at: string) => void; onCancel: () => void;
+}) {
+  const t = (en: string, bn: string) => language === 'bn' ? bn : en;
+  const [date, setDate] = useState('');
+  const [time, setTime] = useState('');
+  const [invalid, setInvalid] = useState(false);
+  const today = todayInDhaka();
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const at = dhakaInstant(date, time);
+    if (!at) { setInvalid(true); return; }
+    setInvalid(false);
+    onReschedule(at);
+  }
+
+  return <form className="saved-address-form" onSubmit={submit}>
+    <p>{t('Choose a new pickup date and time for this trip.', 'এই যাত্রার জন্য নতুন তারিখ ও সময় বেছে নিন।')}</p>
+    <label>{t('New pickup date', 'নতুন তারিখ')}
+      <input type="date" required min={today} value={date} disabled={pending}
+        onChange={event => setDate(event.target.value)} />
+    </label>
+    <label>{t('New pickup time', 'নতুন সময়')}
+      <input type="time" required value={time} disabled={pending}
+        onChange={event => setTime(event.target.value)} />
+    </label>
+    {invalid && <p className="message error" role="alert">{t('Choose a pickup time in the future.', 'ভবিষ্যতের একটি সময় বেছে নিন।')}</p>}
+    <div className="booking-record-actions">
+      <button type="submit" className="language" disabled={pending}>
+        {pending ? t('Rescheduling…', 'সময় পরিবর্তন হচ্ছে…') : t('Confirm new time', 'নতুন সময় নিশ্চিত করুন')}
+      </button>
+      <button type="button" className="language" disabled={pending} onClick={onCancel}>{t('Keep current time', 'বর্তমান সময় রাখুন')}</button>
+    </div>
+  </form>;
+}
 
 const statusNames: Record<BookingStatus, { en: string; bn: string }> = {
   HELD: { en: 'On hold', bn: 'সংরক্ষিত' },
@@ -62,6 +118,7 @@ export function Bookings({ demo, onlinePayments, language, money }: {
   const [more, setMore] = useState(false);
   const [paging, setPaging] = useState(false);
   const [actionMessage, setActionMessage] = useState('');
+  const [rescheduleId, setRescheduleId] = useState('');
   const t = (en: string, bn: string) => language === 'bn' ? bn : en;
   const date = new Intl.DateTimeFormat(language === 'bn' ? 'bn-BD' : 'en-BD', {
     dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Dhaka',
@@ -113,6 +170,33 @@ export function Bookings({ demo, onlinePayments, language, money }: {
     }
   }
 
+  async function reschedule(booking: Booking, at: string) {
+    setActionId(booking.id);
+    setError('');
+    setActionMessage('');
+    try {
+      const quote = await api<{ id: string }>('quotes', { body: {
+        service: booking.service, pickup: booking.pickup_zone, destination: booking.destination_zone,
+        vehicleClass: booking.vehicle_class, at,
+        pickupLocation: { address: booking.pickup_location?.address ?? '', pin: booking.pickup_location?.pin },
+        dropoffLocation: { address: booking.dropoff_location?.address ?? '', pin: booking.dropoff_location?.pin },
+        pickupRegion: booking.pickup_location?.region, dropoffRegion: booking.dropoff_location?.region,
+        idempotencyKey: crypto.randomUUID(),
+      } });
+      const change = await api<{ id: string }>(`bookings/${booking.id}/changes`, { body: { quoteId: quote.id } });
+      const updated = await api<Booking>(`bookings/${booking.id}/changes/${change.id}/acceptance`, { body: {} });
+      setItems(current => current?.map(item => item.id === booking.id ? updated : item));
+      setRescheduleId('');
+      setActionMessage(t('Pickup time updated.', 'যাত্রার সময় পরিবর্তন হয়েছে।'));
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.status === 401) { setError('session'); return; }
+      const code = failure instanceof ApiError ? failure.message : '';
+      setError(code === 'AVAILABILITY_CHANGED' ? 'reschedule-unavailable' : 'action');
+    } finally {
+      setActionId('');
+    }
+  }
+
   const seatsFormat = new Intl.NumberFormat(language === 'bn' ? 'bn-BD' : 'en-BD');
   const displayed = items?.filter(booking => filter === 'all' || (filter === 'active') === isActive(booking.status));
 
@@ -132,6 +216,10 @@ export function Bookings({ demo, onlinePayments, language, money }: {
         const dropoff = booking.dropoff_location?.address || zoneNames[booking.destination_zone]?.[language] || booking.destination_zone;
         const cancellable = booking.status === 'HELD' || (demo && !onlinePayments && !booking.paid_paisa &&
           booking.status === 'CONFIRMED' && Date.parse(booking.cancellation_at) >= Date.now());
+        // Round-trip reschedule isn't offered here: shifting the outbound leg alone could violate
+        // the 24h outbound-to-return window the original booking's quote satisfied, and shifting
+        // both legs in lockstep is a bigger UI than this pilot-scope action warrants.
+        const reschedulable = (booking.status === 'HELD' || booking.status === 'CONFIRMED') && booking.service !== 'return';
         const vehicle = vehicles[booking.vehicle_class];
         const direction = tripDirectionLabels[booking.service === 'return' ? 'roundTrip' : 'oneWay'][language];
         const serviceName = booking.service === 'airport'
@@ -216,8 +304,12 @@ export function Bookings({ demo, onlinePayments, language, money }: {
                     <PaymentAction bookingId={booking.id} enabled={onlinePayments} amount={money(upfront.toString())} language={language} />}
                 </section>
               </div>
-              {cancellable && <div className="booking-record-actions">
-                {cancellable && confirmId !== booking.id && <button type="button" className="language danger-action" disabled={!!actionId}
+              {reschedulable && rescheduleId === booking.id && <RescheduleForm language={language}
+                pending={actionId === booking.id} onReschedule={at => reschedule(booking, at)} onCancel={() => setRescheduleId('')} />}
+              {(cancellable || reschedulable) && <div className="booking-record-actions">
+                {reschedulable && rescheduleId !== booking.id && confirmId !== booking.id && <button type="button" className="language"
+                  disabled={!!actionId} onClick={() => setRescheduleId(booking.id)}>{t('Change pickup time', 'যাত্রার সময় পরিবর্তন করুন')}</button>}
+                {cancellable && confirmId !== booking.id && rescheduleId !== booking.id && <button type="button" className="language danger-action" disabled={!!actionId}
                   onClick={() => setConfirmId(booking.id)}>{t('Cancel booking', 'বুকিং বাতিল করুন')}</button>}
                 {cancellable && confirmId === booking.id && <>
                   <p>{t('Cancel this booking and release the vehicle?', 'বুকিং বাতিল করে গাড়ি ছেড়ে দেবেন?')}</p>
@@ -238,6 +330,8 @@ export function Bookings({ demo, onlinePayments, language, money }: {
     {error && <p className="message error" role="alert">
       {error === 'session'
         ? <a href="/login?for=account" className="back-link">{t('Your session expired. Sign in again.', 'সেশনের মেয়াদ শেষ। আবার সাইন ইন করুন।')}</a>
+        : error === 'reschedule-unavailable'
+        ? t('No vehicle is available for that time. Choose another.', 'ওই সময়ে কোনো গাড়ি পাওয়া যাচ্ছে না। অন্য সময় বেছে নিন।')
         : t('Could not complete this request. Please try again.', 'অনুরোধটি সম্পন্ন হয়নি। আবার চেষ্টা করুন।')}
       {error === 'list' && <button className="language" type="button" onClick={() => {
         setError('');

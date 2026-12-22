@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
 
 import '../api/api_client.dart';
 import '../format/dates.dart';
@@ -125,6 +126,36 @@ class BookingDetailController extends Notifier<BookingDetailState> {
   Future<void> cancel() async {
     final client = await ref.read(apiClientProvider.future);
     await client.post('bookings/$bookingId/cancellations');
+    _failures = 0;
+    await _refresh();
+  }
+
+  /// Reschedules to a new pickup instant: gets a fresh quote for the same
+  /// route/vehicle class/stops, then proposes and immediately accepts the
+  /// change. Throws ApiError (e.g. AVAILABILITY_CHANGED) on failure.
+  Future<void> reschedule(String at) async {
+    final booking = state.booking;
+    if (booking == null) throw ApiError(404, 'BOOKING_NOT_FOUND');
+    final client = await ref.read(apiClientProvider.future);
+    final pickupLocation = booking.pickupLocation;
+    final dropoffLocation = booking.dropoffLocation;
+    final quoteJson = await client.post('quotes', body: {
+      'service': booking.service,
+      'pickup': booking.pickupZone,
+      'destination': booking.destinationZone,
+      'vehicleClass': booking.vehicleClass,
+      'at': at,
+      'pickupLocation': pickupLocation?.toJson() ?? {'address': ''},
+      'dropoffLocation': dropoffLocation?.toJson() ?? {'address': ''},
+      if (pickupLocation?.region != null) 'pickupRegion': pickupLocation!.region,
+      if (dropoffLocation?.region != null) 'dropoffRegion': dropoffLocation!.region,
+      'idempotencyKey': const Uuid().v4(),
+    }) as Map<String, dynamic>;
+    final changeJson = await client.post(
+      'bookings/$bookingId/changes',
+      body: {'quoteId': quoteJson['id']},
+    ) as Map<String, dynamic>;
+    await client.post('bookings/$bookingId/changes/${changeJson['id']}/acceptance');
     _failures = 0;
     await _refresh();
   }
